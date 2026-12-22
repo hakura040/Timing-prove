@@ -1,0 +1,149 @@
+'use strict';
+const samples={"adc":"chart \"500 kSPS SAR ADC · timer to 25 MHz SPI\" {\n  scale { region sample : 0ns..2000ns width 940px }\n  signal CONVST {\n    0ns : L\n    10ns : H\n    50ns : L\n  }\n  signal BUSY {\n    0ns : L\n    after CONVST.rising + [16ns..24ns] : H\n    after BUSY.rising + [1130ns..1230ns] : L\n  }\n  signal ~CS {\n    0ns : H\n    after CONVST.rising + [1575ns..1585ns] : L\n  }\n  signal SCLK {\n    0ns : L\n    after ~CS.falling + 30ns : H\n    after SCLK.rising + 20ns : L\n  }\n  check \"Conversion guard\" : (~CS.falling - BUSY.falling) >= 20ns\n}\n","i2c":"chart \"I2C Fast-mode data setup at receiver\" {\n  scale { region bit : 0ns..2500ns width 820px }\n  signal SCL {\n    0ns : H\n    100ns : L\n    [1500ns..1550ns] : H\n    2250ns : L\n  }\n  signal SDA {\n    0ns : L\n    [1100ns..1400ns] : H\n  }\n  check \"tSU_DAT\" : (SCL.rising - SDA.rising) >= 100ns\n}\n","pmic-reset":"chart \"PMIC and active-low reset supervisor\" {\n  // Illustrative timing only. Replace values with the device specifications.\n  param t_ramp = [2ms..3ms..4ms]\n  param t_pg = [100us..200us..300us]\n  param t_reset = [10ms..12ms..15ms]\n  scale {\n    region start : 0ms..24ms width 900px\n  }\n  rail VDD (0V..3.6V) {\n    threshold V_OK = 3V\n    0ms : 0V\n    1ms : ramp(0V -> 3.3V, duration=t_ramp)\n  }\n  signal PGOOD {\n    0ms : L\n    after VDD.cross(V_OK, rising) + t_pg : H\n  }\n  signal ~RESET {\n    0ms : L\n    after PGOOD.rising + t_reset : H\n  }\n  check \"Reset hold after power good\" : (~RESET.rising - PGOOD.rising) >= 10ms\n  check \"Startup deadline\" : (~RESET.rising - VDD.cross(V_OK, rising)) <= 16ms\n}\n","power-enable":"chart \"Power enable\" {\n  param trim = 0.5ms\n  param tolerance = [0.9..1.1]\n  param wait_time = trim * tolerance\n  scale { region start : 0ms..6ms width 800px }\n  signal A {\n    0ms : L\n    [1ms..3ms] : H\n  }\n  signal B {\n    0ms : L\n    [2ms..4ms] : H\n  }\n  signal EN {\n    0ms : L\n    after all(A.rising, B.rising) + wait_time : H\n  }\n  rail V (0V..3V) {\n    0ms : 0V\n    0ms : ramp(0V -> 3V, duration=2.7ms)\n  }\n  check \"Guard\" : while (V < 2.7V) assert (EN == L)\n}\n","setup":"chart \"Data setup\" {\n  scale { region bit : 0ns..40ns width 760px }\n  signal CLK {\n    0ns : L\n    25ns : H\n    35ns : L\n  }\n  signal DATA {\n    0ns : L\n    15ns : H\n  }\n  check \"Setup\" : (CLK.rising - DATA.rising) >= 5ns\n}\n"};
+const $=id=>document.getElementById(id);
+const {TCL,AppSessionMachine,ExportKind}=window.__TCL_RUNTIME__;
+const session=new AppSessionMachine();
+session.start();
+const editor=$('editor'),sample=$('sample');
+const locale=window.__TCL_RUNTIME__.choice();
+const japanese=()=>locale.selected;
+function label(node,ja,en){
+  node.dataset.ja=ja;
+  node.dataset.en=en;
+  node.textContent=japanese()?ja:en;
+}
+function language(lang){
+  document.documentElement.lang=locale.set(lang==='ja')?'ja':'en';
+  for(const el of document.querySelectorAll('[data-en]')) label(el,el.dataset.ja??el.textContent,el.dataset.en);
+  $('lang').textContent=japanese()?'English':'日本語';
+  $('lang').lang=japanese()?'en':'ja';
+  document.title='Timing-prove · '+(japanese()?'タイミング検証':'Timing verification');
+}
+language(new URLSearchParams(location.search).get('lang')==='en'?'en':'ja');
+$('lang').onclick=()=>language(japanese()?'en':'ja');
+
+// The scope is a pure projection of the slider and the setup example.
+function scope(){
+  const t=Number($('edge').value),x=84+t*10.4;
+  const source=samples.setup.replace('15ns',t+'ns');
+  const row=TCL.check(source).drc.results[0];
+  $('wave').setAttribute('d','M84 175H'+x+'V137H500');
+  $('cursor').setAttribute('d','M'+x+' 29V190');
+  $('dimension').setAttribute('d','M'+x+' 98V108M'+x+' 103H344M344 98V108');
+  $('band').setAttribute('x',x);
+  $('band').setAttribute('width',344-x);
+  $('interval').setAttribute('x',(344+x)/2);
+  $('interval').textContent=row.worstActualNs+' ns';
+  $('ns').textContent=t+' ns';
+  $('margin').textContent=(row.marginNs>0?'+':'')+row.marginNs+' ns';
+  $('live').textContent=$('live').dataset.status=row.status;
+}
+$('edge').oninput=scope;
+scope();
+
+function clearResult(){
+  const img=$('plot').querySelector('img');
+  if(img) URL.revokeObjectURL(img.src);
+  $('plot').replaceChildren();
+  $('result').replaceChildren();
+  $('svg').disabled=true;
+  $('review').disabled=true;
+}
+function message(ja,en){
+  const p=document.createElement('p');
+  label(p,ja,en);
+  $('result').append(p);
+}
+function transition(event){
+  if(!event.ok) throw Error(event.code);
+}
+editor.oninput=()=>{
+  clearResult();
+  transition(session.send_EDIT());
+  message('編集中です。再検証してください。','Edited. Run verification again.');
+};
+function verify(trigger){
+  clearResult();
+  const source=editor.value;
+  try{
+    transition(trigger());
+    const a=TCL.analyze(source);
+    if(!a.ok && a.stage==='parse') transition(session.send_PARSE_ERR(Math.max(1,a.diagnostics.length)));
+    else {
+      transition(a.mode==='grid'?session.send_PARSE_OK_GRID():session.send_PARSE_OK_FORMAL());
+      transition(a.ok?session.send_SOLVE_OK(a.drc?.violations||0):session.send_SOLVE_ERR());
+    }
+    if(!a.ok){
+      for(const d of a.diagnostics.slice(0,6)){
+        const reason=[d.meaning,d.fix].filter(Boolean).join(' ');
+        message((d.line||'?')+'行目 · '+reason,'Line '+(d.line||'?')+' · '+reason);
+      }
+      return;
+    }
+    if(a.scenarios || a.ir?.pvt || a.ir?.corners?.length){
+      message('複数条件はフルエディタで検証してください。','Use the full editor for scenarios, PVT or corners.');
+      return;
+    }
+    const svg=TCL.renderAnalysis(a,source,{interactive:false,theme:'Modern'}).svg;
+    const img=new Image();
+    img.alt='Timing diagram / タイミング図';
+    img.src=URL.createObjectURL(new Blob([svg],{type:'image/svg+xml'}));
+    $('plot').append(img);
+    const rows=a.drc?.results||[];
+    if(!rows.length) message('作図のみ。検証条件がありません。','Diagram only. No checks.');
+    for(const row of rows){
+      const line=document.createElement('div'),status=document.createElement('span'),name=document.createElement('strong'),detail=document.createElement('span');
+      line.className='check';
+      status.className='badge';
+      status.textContent=status.dataset.status=row.status;
+      name.textContent=row.name;
+      if(row.status==='UNKNOWN') detail.textContent=row.message||'—';
+      else label(detail,'余裕 '+(row.marginText??'—'),'Margin '+(row.marginText??'—'));
+      line.append(status,name,detail);
+      $('result').append(line);
+    }
+    $('svg').disabled=!session.v.canExport;
+    $('review').disabled=!session.v.canExport||!rows.length;
+  }catch(e){
+    clearResult();
+    message('検証できませんでした。'+e.message,'Could not verify. '+e.message);
+  }
+}
+function load(first){
+  editor.value=samples[sample.value];
+  $('file').textContent=sample.value+'.tpp';
+  verify(()=>first?session.send_BOOT_PARSE():session.send_LOAD_TEMPLATE());
+}
+function run(){ verify(()=>session.send_EDIT()); }
+sample.onchange=()=>load(false);
+$('reset').onclick=()=>load(false);
+$('run').onclick=run;
+editor.onkeydown=e=>{
+  if((e.metaKey||e.ctrlKey)&&e.key==='Enter'){ e.preventDefault();run(); }
+};
+function download(url,filename){
+  const a=document.createElement('a');
+  a.href=url;a.download=filename;a.click();
+}
+$('save').onclick=()=>{
+  download('data:text/plain;charset=utf-8,'+encodeURIComponent(editor.value),$('file').textContent);
+};
+$('svg').onclick=()=>{
+  const img=$('plot').querySelector('img');
+  if(!img||!session.send_EXPORT_START(ExportKind.Svg).ok) return;
+  try{download(img.src,sample.value+'.svg');session.send_EXPORT_DONE();}
+  catch(e){session.send_EXPORT_FAIL();message('保存に失敗しました。','Download failed.');}
+};
+$('review').onclick=()=>{
+  if(!session.send_EXPORT_START(ExportKind.Markdown).ok)return;
+  try{
+    const report=TCL.margin(editor.value);
+    if(!report.markdown)throw Error('No report');
+    download('data:text/markdown;charset=utf-8,'+encodeURIComponent(report.markdown),sample.value+'-review.md');
+    session.send_EXPORT_DONE();
+  }catch(e){
+    session.send_EXPORT_FAIL();
+    message('審査資料を保存できませんでした。','Review export failed.');
+  }
+};
+load(true);

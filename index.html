@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none';style-src 'self';script-src 'self';img-src 'self' blob:;base-uri 'none';form-action 'none'">
+<title>Timing-prove · タイミング検証 / Timing verification</title>
+<link rel="icon" href="assets/mark.svg">
+<link rel="stylesheet" href="assets/site.css">
+<script defer src="assets/engine.js"></script>
+<script defer src="assets/site.js"></script>
+</head>
+<body>
+<header><nav class="wrap">
+<a class="logo" href="#top"><img width="34" height="34" src="assets/mark.svg" alt="">Timing-prove</a>
+<a href="#play">Playground</a><a href="#guide" data-en="Guide">使い方</a>
+<button id="lang" lang="en">English</button>
+<a class="btn ink" href="download/Timing-prove.html" download><span data-en="Download">ダウンロード</span> ↓</a>
+</nav></header>
+<main id="top">
+<div class="wrap hero">
+<div class="intro">
+<div class="kicker"><b></b> TIMING VERIFICATION</div>
+<h1><span data-en="See the signal.">波形を描いて、</span><br><em data-en="Check the margin.">余裕を確かめる。</em></h1>
+<p data-en="Draw digital and power signals. Check timing constraints and inspect the worst margin, right in your browser.">デジタル信号や電源シーケンスを描き、タイミング制約と最悪条件の余裕をブラウザで検証できます。</p>
+<div class="row"><a class="btn blue" href="#play"><span data-en="Try the playground">今すぐ試す</span> ↓</a><a class="btn" href="download/Timing-prove.html"><span data-en="Full editor">フルエディタ</span> ↗</a></div>
+<small data-en="No installation · No sign-in · Local computation">インストール不要　ログイン不要　ブラウザ内で計算</small>
+</div>
+<div class="scope">
+<div class="scopehead"><strong data-en="Setup time">セットアップ時間</strong><output id="live" aria-live="polite">—</output></div>
+<svg viewBox="0 0 530 214" role="img" aria-label="CLK / DATA">
+<defs><pattern id="grid" width="52" height="32" patternUnits="userSpaceOnUse" x="84" y="32"><path d="M52 0H0V32" fill="none" stroke="#37415e"/></pattern></defs>
+<rect x="84" y="31" width="417" height="159" fill="url(#grid)"/>
+<g fill="#b8c2df" font-size="13" text-anchor="middle"><text x="84" y="20">0</text><text x="188" y="20">10</text><text x="292" y="20">20</text><text x="396" y="20">30</text><text x="494" y="20">40 ns</text></g>
+<rect id="band" x="240" y="36" width="104" height="151" fill="#7186ff" opacity=".14"/>
+<path d="M344 29V190" stroke="#9bb6ff" stroke-dasharray="4 4"/>
+<path id="cursor" d="M240 29V190" stroke="#6af0c7" stroke-dasharray="4 4"/>
+<g font-size="15" font-weight="bold"><text x="10" y="69" fill="#acb4ff">CLK</text><text x="10" y="161" fill="#66efc4">DATA</text></g>
+<g fill="none" stroke-width="3.5" stroke-linejoin="round"><path d="M84 84H344V46H448V84H500" stroke="#a0acff"/><path id="wave" d="M84 175H240V137H500" stroke="#54e5bb"/></g>
+<path id="dimension" stroke="white" stroke-width="1.5" fill="none"/>
+<text id="interval" y="124" text-anchor="middle" font-size="15" fill="white"></text>
+<text x="344" y="209" fill="#bcbfff" text-anchor="middle" font-size="14">25 ns</text>
+</svg>
+<div class="control"><label for="edge" data-en="DATA rising edge">DATA の立上り</label><output id="ns" for="edge"></output></div>
+<input id="edge" type="range" min="5" max="24" value="15" step="1">
+<div class="control"><span data-en="Minimum setup  5 ns">必要な時間　5 ns</span><span><span data-en="Margin">余裕</span>　<output id="margin"></output></span></div>
+</div>
+</div>
+<section id="play"><div class="wrap">
+<div class="kicker">01　/　PLAYGROUND</div>
+<h2 data-en="Edit a timing chart">波形を編集して検証</h2>
+<p data-en="Try changing 15ns to 21ns under DATA, then run the check. The example below is independent of the slider.">DATA の 15ns を 21ns に変えて検証してみましょう。上のスライダーとは独立して操作できます。</p>
+<div class="row tools">
+<label for="sample" data-en="Example">サンプル</label><select id="sample"><option value="setup">Setup</option><option value="i2c">I²C</option><option value="adc">SAR ADC</option><option value="pmic-reset">PMIC / Reset</option><option value="power-enable">Power enable</option></select>
+<button id="reset" data-en="Reset">初期化</button>
+<button id="run" class="btn blue"><span>▶</span> <span data-en="Verify">検証する</span></button>
+</div>
+<div class="work">
+<div class="source">
+<div class="bar"><strong id="file">setup.tpp</strong><button id="save" data-en="Save .tpp ↓">.tpp 保存 ↓</button></div>
+<textarea spellcheck="false" id="editor" aria-label="Timing-prove DSL" maxlength="24000" autocomplete="off"></textarea>
+</div>
+<div class="panel"><div class="bar"><strong data-en="Timing diagram">タイミング図</strong><button id="review" disabled data-en="Review ↓">審査資料 ↓</button><button id="svg" disabled data-en="Save SVG ↓">SVG 保存 ↓</button></div>
+<div id="plot"></div><div id="result" aria-live="polite"></div>
+</div></div>
+<p class="note" data-en="Ctrl / ⌘ + Enter to verify. Only base checks run here. Use the full editor for corner analysis. SVG includes your source text.">Ctrl / ⌘ + Enter でも検証できます。ここでは基本条件のみを検査します。コーナー解析にはフルエディタを使ってください。SVG には原稿が含まれます。</p>
+</div></section>
+<section class="wrap" id="guide">
+<div class="row links"><a class="btn" href="docs/guide.ja.md">日本語ガイド</a><a class="btn" href="docs/guide.en.md">English guide</a></div>
+<div class="kicker">02　/　GUIDE</div><h2 data-en="From waveform to evidence">波形の読み方と検証の手順</h2>
+<div class="steps">
+<article><b>01</b><h3 data-en="Choose a starting point">サンプルを選ぶ</h3><p data-en="Start with Setup. CLK rises at 25 ns and DATA rises at 15 ns. Subtract to get 10 ns between edges.">Setup では CLK が 25 ns、DATA が 15 ns に立ち上がります。差は 10 ns です。</p></article>
+<article><b>02</b><h3 data-en="Find the boundary">境界を調べる</h3><p data-en="The rule requires at least 5 ns. At 20 ns the margin is zero and the rule holds. At 21 ns it fails by 1 ns.">条件は 5 ns 以上。DATA が 20 ns なら余裕 0 ns で合格し、21 ns なら 1 ns 不足します。</p></article>
+<article><b>03</b><h3 data-en="Keep your work">手元に保存する</h3><p data-en="Save a .tpp file, then open it in the full editor. Use SVG for documents after reviewing the embedded source.">原稿を .tpp で保存し、フルエディタで開きます。資料用の SVG は埋め込み原稿を確認してから共有します。</p></article>
+</div>
+<details open><summary data-en="What do the results mean?">判定の意味</summary>
+<p><b>PROVED</b>　<span data-en="The specified condition holds within the verified model and assumptions.">検証対象のモデルと前提の範囲で、指定条件が成立します。</span></p>
+<p><b>FAIL</b>　<span data-en="A violation was found. Inspect the edge times and counterexample in the full editor.">違反があります。フルエディタで対象エッジと反例を確認してください。</span></p>
+<p><b>UNKNOWN</b>　<span data-en="Inconclusive. Inspect the cause and refine the model before relying on it.">判定できていません。原因を確認し、前提や範囲を見直してください。</span></p></details>
+<details><summary data-en="Power sequencing and delays">電源シーケンスと遅延の指定</summary><p data-en="Choose PMIC / Reset. The rail ramps up over 2–4 ms. PGOOD follows the 3 V threshold crossing. Change the reset hold requirement from 10ms to 11ms and check the shortest case.">PMIC / Reset を選びます。2〜4 ms で立ち上がる電源が 3 V を超えた後に PGOOD が変化します。リセット保持の下限を 10ms から 11ms に変更し、最短の場合を確認してください。</p></details>
+<details><summary data-en="Composite triggers and tolerance">複合トリガと公差</summary><p data-en="Select Power enable. The 0.5 ms trim has ±10% tolerance. With all, EN waits for both signals. Change all to any and verify again. EN can now rise at 1.45 ms, before the rail reaches 2.7 V.">Power enable の遅延は 0.5 ms ±10% です。all では両方の信号を待ちます。any に書き換えて検証すると、電源が 2.7 V に達する前の 1.45 ms に EN が立ち上がる違反が見つかります。</p></details>
+<details><summary data-en="Explore a circuit without a board file">基板ファイルなしで回路レビューを試す</summary>
+<p data-en="Open the full editor and choose Export → Circuit review → Startup and recovery. The startup check fails in the model. Hardware remains UNKNOWN. See section 6 of the guide for KiCad paths, design search and receiver waveforms.">フルエディタで「出力 → 回路レビュー → 起動と復帰」を選びます。モデルの起動順序は FAIL、実機は UNKNOWN です。系統図・同時逆算・受信波形はガイドの第6節で紹介しています。</p>
+<a class="btn" href="download/Timing-prove.html" data-en="Open the full editor">フルエディタを開く</a></details>
+<details><summary data-en="Offline use and command line">オフライン利用とコマンドライン</summary><p data-en="Download the standalone HTML and open it locally. For the CLI, save the launcher in the same folder and use Node.js 18 or later.">単体 HTML をダウンロードし、ブラウザで開きます。CLI は起動ファイルも同じフォルダに保存し、Node.js 18 以降で実行してください。</p><code>node timing-prove.cjs check setup.tpp --summary</code></details>
+<div class="row links"><a href="download/Timing-prove.html" download class="btn blue">Timing-prove.html ↓</a><a href="download/timing-prove.cjs" download class="btn">CLI ↓</a><a href="examples/setup.tpp" download class="btn">setup.tpp ↓</a></div>
+</section>
+</main>
+<footer><div class="wrap row"><strong>Timing-prove</strong><span data-en="Verification is limited to your model. Validate the hardware separately.">検証範囲はモデル内に限られます。実機での確認も行ってください。</span><a href="LICENSE">MIT</a><a href="THIRD-PARTY-NOTICES.txt">Stateprove</a></div></footer>
+</body></html>

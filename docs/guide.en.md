@@ -1,0 +1,116 @@
+# Using Timing-prove
+
+[日本語](guide.ja.md) · [Home](../README.md)
+
+## 1. Run your first check
+
+Extract the repository ZIP, open `index.html` and choose **English**. Move the DATA edge in the interactive setup diagram. The time remaining before the clock edge and the margin update together. The playground has its own editable source, independent of the slider.
+
+1. Select **Setup**. In the [example](../examples/setup.tpp), CLK rises at 25 ns and DATA at 15 ns.
+2. In DATA only, change the rising edge to `21ns : H`. Editing clears the previous result. Choose **Verify** or press Ctrl / ⌘ + Enter.
+3. The requirement is at least 5 ns. The margin is 25 − 21 − 5 = −1 ns, so the check fails. At 20 ns the margin is zero. The inclusive comparison allows equality, so it passes.
+4. Select **Save .tpp** before switching examples, resetting or reloading. Save the SVG after verification.
+
+## 2. Read the source
+
+```text
+chart "Data setup" {
+  scale { region bit : 0ns..40ns width 760px }
+  signal CLK {
+    0ns : L
+    25ns : H
+    35ns : L
+  }
+  signal DATA {
+    0ns : L
+    15ns : H
+  }
+  check "Setup" : (CLK.rising - DATA.rising) >= 5ns
+}
+```
+
+`scale` sets the displayed interval. `L` and `H` are logic levels. Refer to edges using `rising` or `falling`. Include units such as ns, us or ms. A delay can be a range such as `[12ns..15ns]`. Add explicit `check` statements to verify a diagram.
+
+|Example|Change|Expected result|
+|---|---|---|
+|I²C|Raise tSU_DAT from 100ns to 101ns|Margin goes from 0 ns to −1 ns|
+|SAR ADC|Raise Conversion guard from 20ns to 322ns|Margin goes from +301 ns to −1 ns|
+|PMIC / Reset|Raise only the reset hold check from 10ms to 11ms|The shortest hold is 10 ms, a 1 ms violation|
+
+## 3. Interpret the result
+
+- **PROVED** applies to the checked model, assumptions and events. It does not establish coverage of other corners or physical hardware.
+- **FAIL** indicates a violation. Select the check row in the full editor to inspect the edges and counterexample.
+- **UNKNOWN** is inconclusive. Inspect the ranges, edge order and unsupported conditions. Passing sampled points does not prove the entire interval.
+- For errors, check the reported line, brackets, units and signal names. The playground checks base conditions. Use the full editor for larger designs and multiple conditions.
+
+## 4. Work offline and share safely
+
+Download [Timing-prove.html](../download/Timing-prove.html), open it in a browser, then choose **Open** to load a UTF-8 .tpp file. Use **Find tools** to locate power sequencing, logic gates and AC characteristics. A .tpp design contains Timing-prove text. Do not execute it with another language interpreter.
+
+For command-line use, keep the [launcher](../download/timing-prove.cjs) beside the HTML. Use Node.js 18 or newer from the extracted repository root.
+
+```sh
+node download/timing-prove.cjs check examples/setup.tpp --summary
+node download/timing-prove.cjs check examples/adc.tpp --evidence
+node download/timing-prove.cjs export examples/pmic-reset.tpp --format ac-spec --table md
+```
+
+The playground runs locally in the browser. The full editor supports draft recovery. Be mindful of saved data on shared computers. SVG files, evidence JSON, review reports and AI prompts may include design source and comments. Remove sensitive information and email addresses before sharing.
+
+## 5. Verify multiple triggers and tolerance
+
+[Power enable](../examples/power-enable.tpp) uses two inputs and a 0.5 ms delay multiplied by a dimensionless tolerance of `[0.9..1.1]`. The delay spans 0.45–0.55 ms. The supply ramps to 3 V in 2.7 ms and reaches 2.7 V at 2.43 ms.
+
+- `all(A.rising, B.rising)` waits for the later input. EN cannot rise before 2.45 ms, so the guard holds.
+- Change it to `any(A.rising, B.rising)` to use the earlier input. EN can rise at 1.45 ms, violating the guard.
+- If the composite guard needs more than 64 branches, the result is UNKNOWN.
+
+Export an AC table with automatic units and one worst row per check. A violation takes priority. If there is no violation but a condition is inconclusive, the summary shows the inconclusive row. Omit `--worst-only` to inspect all rows.
+
+```sh
+node download/timing-prove.cjs export examples/pmic-reset.tpp --format ac-spec --unit auto --worst-only
+node download/timing-prove.cjs export examples/adc.tpp --format pwl --region sample
+```
+
+When dragging a waveform, the editor snaps times according to the display scale. Hold Alt to bypass snapping.
+
+The tolerance row shows Min 0.9, Typ 1 and Max 1.1, with no time unit. The derived delay spans 0.45 to 0.55 ms.
+
+```sh
+node download/timing-prove.cjs export examples/power-enable.tpp --format ac-spec --unit auto
+```
+
+<a id="circuits"></a>
+
+## 6. Try circuit review
+
+Open the [standalone HTML](../download/Timing-prove.html) in your browser and choose **Export → Circuit review**. Save any current inputs before loading a demo. These demos run without board files.
+
+| Demo | What to look for |
+|---|---|
+| Demo · 系統図の作例 | Follow power, ground, reset and high-speed connections. Supply direction and return paths are inferred. For your own KiCad files, select them, run the KiCad diagram and verify net and pin assignments. |
+| Startup and recovery | ResetN can be released before Lock is valid. The startup requirement **FAIL** has a worst margin of −2.5 ms. |
+| Joint design | 25 of 144 combinations of delays, resistance, capacitance, trace lengths and other parameters meet the requirements. **BOUNDED** applies to listed candidates. Check intermediate values separately. |
+| IBIS + SPICE | Inspect receiver threshold crossings, setup and hold. **SAMPLED** covers the points tested on a simplified waveform. |
+
+In Startup and recovery, **PROVED** covers only the DPP invariants. **MATCH** means that V53 and SMT agree on the replay. The startup violation still stands. Hardware remains **UNKNOWN**. Check actual pin assignments, guaranteed component limits and measurement conditions before applying results to a board.
+
+Use these commands to inspect the input format and parts list. The development JSON examples mentioned in CLI help are outside this distribution. Running external simulations requires a separate ngspice installation.
+
+```sh
+node download/timing-prove.cjs circuit --help
+node download/timing-prove.cjs circuit --parts
+```
+
+## 7. Make a review package
+
+1. In Setup move only the rising DATA edge to 21 ns. Verify the −1 ns failure.
+2. Choose Review to save the Markdown report. Change the edge to 20 ns for zero margin or 19 ns for +1 ns. Verify again and save the two reports with their sources.
+3. Run the following command to include the waveform in an HTML review. Check the design information in all exports before sharing.
+
+```sh
+node download/timing-prove.cjs review examples/setup.tpp -o review.html
+```
+
+PROVED applies to the model and conditions stated. SAMPLED covers tested points. UNKNOWN means the evidence is insufficient. Agreement with simulation or measurements does not certify hardware.
