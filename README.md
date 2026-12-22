@@ -1,16 +1,20 @@
 # Timing-prove
 
-**[▶ Try Playground · 単体版](https://github.com/hakura040/Timing-prove/raw/refs/heads/main/download/Playground.html)**　·　**[🎬 Watch Demo · 57秒](https://github.com/hakura040/Timing-prove/raw/refs/heads/main/demo/fpga.mp4)**　·　**[↓ Download · フルエディタ](https://github.com/hakura040/Timing-prove/raw/refs/heads/main/download/Timing-prove.html)**
+**[▶ Playground を今すぐ試す](https://hakura040.github.io/Timing-prove/#play)**　·　**[▶ Try Playground in English](https://hakura040.github.io/Timing-prove/?lang=en#play)**
+
+ダウンロード不要でブラウザから直接使えます。 / Open in your browser. No download required.
+
+[デモ動画 / Watch demo · 57s](https://hakura040.github.io/Timing-prove/#demo) · [フルエディタ / Full editor](https://hakura040.github.io/Timing-prove/download/Timing-prove.html) · [オフライン版 / Offline](#offline)
 
 **Documentation**　[日本語ガイド](docs/guide.ja.md) · [English guide](docs/guide.en.md) · [MIT](LICENSE)
 
 Timing-prove はデジタル信号や電源の波形を描き、指定した制約の成否と余裕を確認するツールです。原稿は UTF-8 の **.tpp** ファイルです。
 
-**すぐに試す**　上の「Try Playground」から `Playground.html` を保存し、ブラウザで開きます。ZIP の展開やインストールは不要です。Setup の DATA を 15ns から 21ns に変更して検証すると、1ns の不足を確認できます。オフライン用には [単体 HTML](download/Timing-prove.html) だけをダウンロードしてください。
+**最初の検証**　Setup の DATA を `15ns` から `21ns` に変更し、「検証する」を押すと、余裕が −1 ns になり FAIL と表示されます。
 
 Timing-prove draws digital and power waveforms, checks constraints and reports timing margins. Designs are UTF-8 **.tpp** files.
 
-**Try it** — Download and extract the repository ZIP, then open `index.html` and select English. Change DATA from 15ns to 21ns in Setup and verify the 1ns violation. For the offline editor, download the [standalone HTML](download/Timing-prove.html). Use the raw download button when viewing a file on GitHub.
+**First check** — In Setup, change DATA from `15ns` to `21ns` and select **Verify**. The result changes to FAIL with a margin of −1 ns.
 
 ## FPGA demo · 電源投入を検証
 
@@ -20,10 +24,10 @@ Watch the four-rail startup demo with Japanese captions. Moving START from 10 ms
 
 ## 目的別の入口 / Where to start
 
-| やりたいこと / Task | 開くファイル / Open after extracting the ZIP |
+| やりたいこと / Task | リンク / Open |
 |---|---|
-| 波形を編集して違反を再現 / Reproduce a timing violation | [Playground](index.html#play) · 5 examples |
-| KiCad 系統図、起動順序、同時逆算、受信波形 / KiCad paths, startup, design search and receiver waveforms | [Full editor](download/Timing-prove.html) → 出力 / Export → 回路レビュー / Circuit review |
+| 波形を編集して違反を再現 / Reproduce a timing violation | [日本語](https://hakura040.github.io/Timing-prove/#play) · [English](https://hakura040.github.io/Timing-prove/?lang=en#play) · 5 examples |
+| KiCad 系統図、起動順序、同時逆算、受信波形 / KiCad paths, startup, design search and receiver waveforms | [Full editor](https://hakura040.github.io/Timing-prove/download/Timing-prove.html) → 出力 / Export → 回路レビュー / Circuit review |
 | 回路の判定を読む / Understand circuit results | [日本語 §6](docs/guide.ja.md#circuits) · [English §6](docs/guide.en.md#circuits) |
 | 検査を自動化 / Automate checks | [CLI](#cli) · Node.js 18+ |
 
@@ -33,9 +37,9 @@ The distribution works offline. Circuit demos are built into the editor. For you
 
 ## Playground
 
-GitHub Pages 有効化後のブラウザ版 / Browser links once GitHub Pages is enabled
-· [日本語](https://hakura040.github.io/Timing-prove/#play) · [English](https://hakura040.github.io/Timing-prove/?lang=en#play)
+<a id="offline"></a>
 
+**オフライン用ダウンロード / Offline downloads**　[Playground.html](https://github.com/hakura040/Timing-prove/raw/refs/heads/main/download/Playground.html) · [Timing-prove.html](https://github.com/hakura040/Timing-prove/raw/refs/heads/main/download/Timing-prove.html)
 
 The static website runs from the repository root. Use `index.html?lang=en#play` for the English playground. Keep the assets and examples alongside the page. No dependency installation, account or API key is required. The full editor also works separately.
 
