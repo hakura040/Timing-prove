@@ -4,7 +4,9 @@
 
 ## 1. Run your first check
 
-Extract the repository ZIP, open `index.html` and choose **English**. Move the DATA edge in the interactive setup diagram. The time remaining before the clock edge and the margin update together. The playground has its own editable source, independent of the slider.
+Download and open the [standalone Playground](../download/Playground.html) or open `index.html` from the extracted ZIP. Choose **English** at the top. The [FPGA demo](../demo/fpga.mp4) shows how to drag an edge in the full editor.
+
+Move the DATA edge in the interactive setup diagram. The time remaining before the clock edge and the margin update together. The playground has its own editable source, independent of the slider.
 
 1. Select **Setup**. In the [example](../examples/setup.tpp), CLK rises at 25 ns and DATA at 15 ns.
 2. In DATA only, change the rising edge to `21ns : H`. Editing clears the previous result. Choose **Verify** or press Ctrl / ⌘ + Enter.

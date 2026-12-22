@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none';style-src 'self';script-src 'self';img-src 'self' blob:;base-uri 'none';form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none';style-src 'self';script-src 'self';img-src 'self' blob:;media-src 'self';base-uri 'none';form-action 'none'">
 <title>Timing-prove · タイミング検証 / Timing verification</title>
 <link rel="icon" href="assets/mark.svg">
 <link rel="stylesheet" href="assets/site.css">
@@ -24,7 +24,7 @@
 <div class="kicker"><b></b> TIMING VERIFICATION</div>
 <h1><span data-en="See the signal.">波形を描いて、</span><br><em data-en="Check the margin.">余裕を確かめる。</em></h1>
 <p data-en="Draw digital and power signals. Check timing constraints and inspect the worst margin, right in your browser.">デジタル信号や電源シーケンスを描き、タイミング制約と最悪条件の余裕をブラウザで検証できます。</p>
-<div class="row"><a class="btn blue" href="#play"><span data-en="Try the playground">今すぐ試す</span> ↓</a><a class="btn" href="download/Timing-prove.html"><span data-en="Full editor">フルエディタ</span> ↗</a></div>
+<div class="row"><a class="btn blue" href="#play"><span data-en="Try the playground">今すぐ試す</span> ↓</a><a class="btn" href="#demo"><span data-en="Watch demo · 57 s">デモを見る · 57秒</span></a><a class="btn" href="download/Timing-prove.html"><span data-en="Full editor">フルエディタ</span> ↗</a></div>
 <small data-en="No installation · No sign-in · Local computation">インストール不要　ログイン不要　ブラウザ内で計算</small>
 </div>
 <div class="scope">
@@ -66,6 +66,15 @@
 </div></div>
 <p class="note" data-en="Ctrl / ⌘ + Enter to verify. Only base checks run here. Use the full editor for corner analysis. SVG includes your source text.">Ctrl / ⌘ + Enter でも検証できます。ここでは基本条件のみを検査します。コーナー解析にはフルエディタを使ってください。SVG には原稿が含まれます。</p>
 </div></section>
+<section class="wrap" id="demo">
+<div class="kicker">FPGA　/　DEMO</div>
+<h2 data-en="Fix two timing violations with one drag">ドラッグで2つのタイミング違反を修正</h2>
+<p data-en="TI TPS65400 + TPS3808G33 + AMD Artix-7 XC7A35T. Watch START move from 10 ms to 14 ms. Illustrative timing only. Japanese captions.">TI TPS65400、TPS3808G33、AMD Artix-7 XC7A35T の設計例です。START を 10 ms から 14 ms に動かし、設定完了とリセット解除の余裕を確認します。時刻は説明用の仮定です。</p>
+<video poster="demo/preview.jpg" controls playsinline preload="none" width="1920" height="1080" aria-label="FPGA startup demo / FPGA 起動デモ" src="demo/fpga.mp4"></video>
+<div class="row links"><a class="btn" href="demo/fpga.mp4" download>MP4 ↓</a>
+<a class="btn" href="demo/01-start.tpp" download data-en="Before · .tpp ↓">修正前 · .tpp ↓</a>
+<a class="btn" href="demo/02-fixed.tpp" download data-en="After · .tpp ↓">修正後 · .tpp ↓</a></div>
+</section>
 <section class="wrap" id="guide">
 <div class="row links"><a class="btn" href="docs/guide.ja.md">日本語ガイド</a><a class="btn" href="docs/guide.en.md">English guide</a></div>
 <div class="kicker">02　/　GUIDE</div><h2 data-en="From waveform to evidence">波形の読み方と検証の手順</h2>

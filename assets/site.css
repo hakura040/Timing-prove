@@ -76,3 +76,5 @@ footer .row{flex-wrap:wrap}
 footer strong{margin-right:auto}
 @media(max-width:960px){.hero{grid-template-columns:1fr;gap:36px;padding:44px 0}.intro p{max-width:38em}h1,html[lang=en] h1{font-size:clamp(32px,7.5vw,56px)}.scope{max-width:660px}.work{grid-template-columns:1fr}nav{gap:16px}.steps{grid-template-columns:1fr;gap:22px}section{padding:42px 0}}
 @media(max-width:680px){nav{flex-wrap:wrap;gap:12px;padding:14px 0}nav>a:not(.logo):not(.btn){order:3;width:44%;text-align:center}.logo{font-size:19px;gap:7px}.logo img{width:27px;height:27px}#lang{border:0;padding:0}.ink{font-size:12px;gap:5px;padding:9px}.scope{padding:16px;border-radius:14px}.intro p{font-size:15px}.intro .btn,.tools .btn,.links .btn{padding:12px;font-size:14px}.tools{gap:10px;flex-wrap:wrap}.tools label{display:none}.control{font-size:12px}.check{gap:7px}.bar{padding:11px 14px}textarea{font-size:13px;padding:12px}.wrap{width:92%}}
+
+#demo{padding-block:48px 12px}#demo video{display:block;width:100%;height:auto;background:#0c192f;border-radius:12px}
