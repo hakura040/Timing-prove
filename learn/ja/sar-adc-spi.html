@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="ja"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SAR ADC の変換完了から SPI 読出しまでの余裕 | Timing-prove</title>
+<meta name="description" content="500 kSPS の場合、1サンプルの周期は 2 µs です。変換完了前に CS が下がらないことと、周期内に読出しが収まることを分けて計算します。">
+<link rel="canonical" href="https://hakura040.github.io/Timing-prove/learn/ja/sar-adc-spi.html">
+<link rel="alternate" hreflang="ja" href="https://hakura040.github.io/Timing-prove/learn/ja/sar-adc-spi.html">
+<link rel="alternate" hreflang="en" href="https://hakura040.github.io/Timing-prove/learn/en/sar-adc-spi.html">
+<meta property="og:title" content="SAR ADC の変換完了から SPI 読出しまでの余裕">
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://hakura040.github.io/Timing-prove/learn/ja/sar-adc-spi.html">
+<meta property="og:description" content="500 kSPS の場合、1サンプルの周期は 2 µs です。変換完了前に CS が下がらないことと、周期内に読出しが収まることを分けて計算します。">
+<meta property="og:image" content="https://hakura040.github.io/Timing-prove/demo/preview.jpg">
+<link rel="icon" href="../../assets/mark.svg">
+<link rel="stylesheet" href="../style.css">
+</head><body>
+<header><nav><a class="logo" href="../../?lang=ja"><img src="../../assets/mark.svg" alt="" width="29" height="29">Timing-prove</a>
+<a href="./">技術解説</a><a href="../en/sar-adc-spi.html" hreflang="en" lang="en">English</a></nav></header>
+<main><span class="tag">04 / 10</span>
+<h1>SAR ADC の変換完了から SPI 読出しまでの余裕</h1><p class="lead">500 kSPS の場合、1サンプルの周期は 2 µs です。変換完了前に CS が下がらないことと、周期内に読出しが収まることを分けて計算します。</p>
+<div class="actions"><a class="primary" href="../../?lang=ja&amp;sample=adc#play">Playground で試す</a><a download href="../../examples/adc.tpp">原稿を保存 .tpp</a></div>
+<h2>作例の読み方</h2>
+<p>CONVST が 10 ns で立ち上がります。BUSY はそこから最長 24 ns 後に H、さらに最長 1230 ns 後に L へ戻ります。変換終了の最遅時刻は 1264 ns。CS が最も早く下がるのは 10 + 1575 = 1585 ns です。</p>
+<figure><div tabindex="0"><img src="../figures/adc.svg" alt="SAR ADC の変換完了から SPI 読出しまでの余裕"></div><figcaption>adc.tpp · 初期波形。狭い画面では横にスクロールできます。</figcaption></figure>
+<pre><code>check &quot;Conversion guard&quot; : (~CS.falling - BUSY.falling) &gt;= 20ns</code></pre>
+<p>最短の待ち時間は 321 ns、要求 20 ns に対する余裕は 301 ns です。両イベントは同じ CONVST が起点なので、共通の 10 ns は差を取ると消えます。</p>
+<details><summary>原稿全体</summary>
+<pre><code>chart &quot;500 kSPS SAR ADC · timer to 25 MHz SPI&quot; {
+  scale { region sample : 0ns..2000ns width 940px }
+  signal CONVST {
+    0ns : L
+    10ns : H
+    50ns : L
+  }
+  signal BUSY {
+    0ns : L
+    after CONVST.rising + [16ns..24ns] : H
+    after BUSY.rising + [1130ns..1230ns] : L
+  }
+  signal ~CS {
+    0ns : H
+    after CONVST.rising + [1575ns..1585ns] : L
+  }
+  signal SCLK {
+    0ns : L
+    after ~CS.falling + 30ns : H
+    after SCLK.rising + 20ns : L
+  }
+  check &quot;Conversion guard&quot; : (~CS.falling - BUSY.falling) &gt;= 20ns
+}
+</code></pre></details>
+<h2>操作と確認</h2>
+<p>要求を 322ns に変えて違反を再現し、20ns に戻します。次に仮に 16 クロック必要とすると、25 MHz では 16 × 40 = 640 ns。最早 SCLK は 1615 ns で、次の CONVST を 2010 ns とすると残りは 395 ns です。</p>
+<div class="scroll"><table><thead>
+<tr><th>条件</th><th>判定</th><th>余裕</th></tr></thead><tbody>
+<tr><td>20 ns</td><td>PROVED</td><td>+301 ns</td></tr>
+<tr><td>321 ns</td><td>PROVED</td><td>0 ns</td></tr>
+<tr><td>322 ns</td><td>FAIL</td><td>−1 ns</td></tr></tbody></table></div>
+<aside><strong>設計に使う前に</strong>
+<p>作例は最初の SCLK パルスまでです。次の変換と重ねられない機種なら、この例の開始時刻で 16 周期は収まりません。フレーム長、CS 解除、次の変換開始もモデル化してください。</p></aside>
+</main>
+<footer><a href="./">← 記事一覧</a><a href="pmic-reset.html">PMIC の PGOOD とリセット解除を最小・最大遅延で検証する →</a></footer></body></html>

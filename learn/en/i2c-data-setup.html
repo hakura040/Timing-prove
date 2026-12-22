@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Check I²C data setup at the receiver | Timing-prove</title>
+<meta name="description" content="When both SDA and SCL have timing windows, which pair of edges determines tSU_DAT? Derive the receiver margin and test the zero boundary.">
+<link rel="canonical" href="https://hakura040.github.io/Timing-prove/learn/en/i2c-data-setup.html">
+<link rel="alternate" hreflang="ja" href="https://hakura040.github.io/Timing-prove/learn/ja/i2c-data-setup.html">
+<link rel="alternate" hreflang="en" href="https://hakura040.github.io/Timing-prove/learn/en/i2c-data-setup.html">
+<meta property="og:title" content="Check I²C data setup at the receiver">
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://hakura040.github.io/Timing-prove/learn/en/i2c-data-setup.html">
+<meta property="og:description" content="When both SDA and SCL have timing windows, which pair of edges determines tSU_DAT? Derive the receiver margin and test the zero boundary.">
+<meta property="og:image" content="https://hakura040.github.io/Timing-prove/demo/preview.jpg">
+<link rel="icon" href="../../assets/mark.svg">
+<link rel="stylesheet" href="../style.css">
+</head><body>
+<header><nav><a class="logo" href="../../?lang=en"><img src="../../assets/mark.svg" alt="" width="29" height="29">Timing-prove</a>
+<a href="./">Tutorials</a><a href="../ja/i2c-data-setup.html" hreflang="ja" lang="ja">日本語</a></nav></header>
+<main><span class="tag">03 / 10</span>
+<h1>Check I²C data setup at the receiver</h1><p class="lead">When both SDA and SCL have timing windows, which pair of edges determines tSU_DAT? Derive the receiver margin and test the zero boundary.</p>
+<div class="actions"><a class="primary" href="../../?lang=en&amp;sample=i2c#play">Try in Playground</a><a download href="../../examples/i2c.tpp">Download .tpp</a></div>
+<h2>Read the example</h2>
+<p>SDA rises in the 1100–1400 ns window. SCL rises in the 1500–1550 ns window. Use times at the same receiver. Look for the latest data arrival paired with the earliest clock.</p>
+<figure><div tabindex="0"><img src="../figures/i2c.svg" alt="Check I²C data setup at the receiver"></div><figcaption>i2c.tpp · Initial waveform. Scroll horizontally on small screens.</figcaption></figure>
+<pre><code>check &quot;tSU_DAT&quot; : (SCL.rising - SDA.rising) &gt;= 100ns</code></pre>
+<p>The shortest interval is 1500 − 1400 = 100 ns. The example requires exactly 100 ns, leaving zero margin. Pairing both upper bounds gives 1550 − 1400 = 150 ns and overstates the margin by 50 ns.</p>
+<details><summary>Complete source</summary>
+<pre><code>chart &quot;I2C Fast-mode data setup at receiver&quot; {
+  scale { region bit : 0ns..2500ns width 820px }
+  signal SCL {
+    0ns : H
+    100ns : L
+    [1500ns..1550ns] : H
+    2250ns : L
+  }
+  signal SDA {
+    0ns : L
+    [1100ns..1400ns] : H
+  }
+  check &quot;tSU_DAT&quot; : (SCL.rising - SDA.rising) &gt;= 100ns
+}
+</code></pre></details>
+<h2>Try it</h2>
+<p>Raise the requirement from 100ns to 101ns. Then restore 100ns and move the latest SDA edge from 1400ns to 1390ns. Verify again to isolate the effect of changing the input timing.</p>
+<div class="scroll"><table><thead>
+<tr><th>Latest SDA</th><th>Required</th><th>Margin</th></tr></thead><tbody>
+<tr><td>1400 ns</td><td>100 ns</td><td>0 ns</td></tr>
+<tr><td>1400 ns</td><td>101 ns</td><td>−1 ns</td></tr>
+<tr><td>1390 ns</td><td>100 ns</td><td>+10 ns</td></tr></tbody></table></div>
+<aside><strong>Before applying this to a board</strong>
+<p>An open-drain rise depends on pull-up resistance and bus capacitance. Use the relevant threshold crossing times. Check rise time and the other bits separately.</p></aside>
+</main>
+<footer><a href="./">← All tutorials</a><a href="sar-adc-spi.html">Budget SPI readout time after SAR ADC conversion →</a></footer></body></html>

@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="ja"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ホールド時間の違反を最早エッジから見つける | Timing-prove</title>
+<meta name="description" content="クロック後にデータが変化する時刻を 21〜25 ns とした例です。中央の時刻では見落とすホールド違反を再現します。">
+<link rel="canonical" href="https://hakura040.github.io/Timing-prove/learn/ja/hold-time.html">
+<link rel="alternate" hreflang="ja" href="https://hakura040.github.io/Timing-prove/learn/ja/hold-time.html">
+<link rel="alternate" hreflang="en" href="https://hakura040.github.io/Timing-prove/learn/en/hold-time.html">
+<meta property="og:title" content="ホールド時間の違反を最早エッジから見つける">
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://hakura040.github.io/Timing-prove/learn/ja/hold-time.html">
+<meta property="og:description" content="クロック後にデータが変化する時刻を 21〜25 ns とした例です。中央の時刻では見落とすホールド違反を再現します。">
+<meta property="og:image" content="https://hakura040.github.io/Timing-prove/demo/preview.jpg">
+<link rel="icon" href="../../assets/mark.svg">
+<link rel="stylesheet" href="../style.css">
+</head><body>
+<header><nav><a class="logo" href="../../?lang=ja"><img src="../../assets/mark.svg" alt="" width="29" height="29">Timing-prove</a>
+<a href="./">技術解説</a><a href="../en/hold-time.html" hreflang="en" lang="en">English</a></nav></header>
+<main><span class="tag">02 / 10</span>
+<h1>ホールド時間の違反を最早エッジから見つける</h1><p class="lead">クロック後にデータが変化する時刻を 21〜25 ns とした例です。中央の時刻では見落とすホールド違反を再現します。</p>
+<div class="actions"><a class="primary" href="../../?lang=ja&amp;sample=hold#play">Playground で試す</a><a download href="../../examples/hold.tpp">原稿を保存 .tpp</a></div>
+<h2>作例の読み方</h2>
+<p>CLK の立ち上がりは 20 ns。受信側がその後 2 ns の安定時間を必要とすると、DATA を変えてよいのは 22 ns 以降です。今回の次の変化は H から L なので falling を参照します。</p>
+<figure><div tabindex="0"><img src="../figures/hold.svg" alt="ホールド時間の違反を最早エッジから見つける"></div><figcaption>hold.tpp · 初期波形。狭い画面では横にスクロールできます。</figcaption></figure>
+<pre><code>check &quot;Hold&quot; : (DATA.falling - CLK.rising) &gt;= 2ns</code></pre>
+<p>余裕は「次の変化 − 取込時刻 − 要求時間」です。23 ns なら +1 ns ですが、最早の 21 ns では 21 − 20 − 2 = −1 ns です。遅延幅があるときは波形の代表線だけで判断できません。</p>
+<details><summary>原稿全体</summary>
+<pre><code>chart &quot;Data hold after capture&quot; {
+  scale { region bit : 0ns..40ns width 760px }
+  signal CLK {
+    0ns : L
+    20ns : H
+    35ns : L
+  }
+  signal DATA {
+    0ns : H
+    [21ns..25ns] : L
+  }
+  check &quot;Hold&quot; : (DATA.falling - CLK.rising) &gt;= 2ns
+}
+</code></pre></details>
+<h2>操作と確認</h2>
+<p>範囲 [21ns..25ns] の下限だけを 22ns に変更します。検証後、上限を 28ns に広げてみてください。最早時刻が同じなら、このホールド余裕は変わりません。</p>
+<div class="scroll"><table><thead>
+<tr><th>変化時刻</th><th>判定</th><th>最悪余裕</th></tr></thead><tbody>
+<tr><td>21–25 ns</td><td>FAIL</td><td>−1 ns</td></tr>
+<tr><td>22–25 ns</td><td>PROVED</td><td>0 ns</td></tr>
+<tr><td>22–28 ns</td><td>PROVED</td><td>0 ns</td></tr></tbody></table></div>
+<aside><strong>設計に使う前に</strong>
+<p>実配線で遅延を足す場合は、次のクロックに対するセットアップ余裕が減る可能性があります。次の取込エッジをモデルに追加して再検査してください。</p></aside>
+</main>
+<footer><a href="./">← 記事一覧</a><a href="i2c-data-setup.html">I²C のデータセットアップ時間と余裕ゼロの読み方 →</a></footer></body></html>

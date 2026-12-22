@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1130" height="332" viewBox="0 0 1130 332" data-tcl-regions="[{&quot;x0&quot;:144,&quot;x1&quot;:1084,&quot;startNs&quot;:0,&quot;endNs&quot;:2000}]" data-tcl-ruler-y="74" data-tcl-bottom-y="310" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif">
+  <metadata>
+    <tcl:source xmlns:tcl="urn:timing-prove:source" encoding="split-cdata"><![CDATA[chart "500 kSPS SAR ADC · timer to 25 MHz SPI" {
+  scale { region sample : 0ns..2000ns width 940px }
+  signal CONVST {
+    0ns : L
+    10ns : H
+    50ns : L
+  }
+  signal BUSY {
+    0ns : L
+    after CONVST.rising + [16ns..24ns] : H
+    after BUSY.rising + [1130ns..1230ns] : L
+  }
+  signal ~CS {
+    0ns : H
+    after CONVST.rising + [1575ns..1585ns] : L
+  }
+  signal SCLK {
+    0ns : L
+    after ~CS.falling + 30ns : H
+    after SCLK.rising + 20ns : L
+  }
+  check "Conversion guard" : (~CS.falling - BUSY.falling) >= 20ns
+}
+]]></tcl:source>
+  </metadata>
+  <defs>
+    <pattern id="tcl-hatch" width="6" height="6" patternTransform="rotate(45 0 0)" patternUnits="userSpaceOnUse"><rect width="6" height="6" fill="#cbd5e1" fill-opacity="0.35"/><line x1="0" y1="0" x2="0" y2="6" stroke="#64748b" stroke-width="1.2" stroke-opacity="0.65"/></pattern>
+    <marker id="tcl-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#4f46e5"/></marker>
+    <marker id="tcl-arrow-fail" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#dc2626"/></marker>
+    <marker id="tcl-causal-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#d97706"/></marker>
+  </defs>
+  <rect x="0" y="0" width="1130" height="332" fill="#ffffff"/>
+  <text x="16" y="30" font-size="15" font-weight="700" fill="#1e293b">500 kSPS SAR ADC · timer to 25 MHz SPI</text>
+  <rect x="918" y="13" width="196" height="24" rx="12" fill="#16a34a" fill-opacity="0.14" stroke="#16a34a" stroke-width="1"/>
+  <text x="1016.0" y="29" text-anchor="middle" font-size="11" font-weight="700" fill="#16a34a">SMT DRC: PROVED (1/1)</text>
+  <line x1="144.0" y1="74" x2="1084.0" y2="74" stroke="#64748b" stroke-width="1"/>
+  <line x1="144.0" y1="74" x2="144.0" y2="310" stroke="#e2e8f0" stroke-width="1" stroke-dasharray="3,3"/>
+  <line x1="144.0" y1="69" x2="144.0" y2="74" stroke="#64748b" stroke-width="1"/>
+  <text x="144.0" y="65" text-anchor="start" font-size="10" fill="#64748b">0ns</text>
+  <line x1="379.0" y1="74" x2="379.0" y2="310" stroke="#e2e8f0" stroke-width="1" stroke-dasharray="3,3"/>
+  <line x1="379.0" y1="69" x2="379.0" y2="74" stroke="#64748b" stroke-width="1"/>
+  <text x="379.0" y="65" text-anchor="middle" font-size="10" fill="#64748b">500ns</text>
+  <line x1="614.0" y1="74" x2="614.0" y2="310" stroke="#e2e8f0" stroke-width="1" stroke-dasharray="3,3"/>
+  <line x1="614.0" y1="69" x2="614.0" y2="74" stroke="#64748b" stroke-width="1"/>
+  <text x="614.0" y="65" text-anchor="middle" font-size="10" fill="#64748b">1us</text>
+  <line x1="849.0" y1="74" x2="849.0" y2="310" stroke="#e2e8f0" stroke-width="1" stroke-dasharray="3,3"/>
+  <line x1="849.0" y1="69" x2="849.0" y2="74" stroke="#64748b" stroke-width="1"/>
+  <text x="849.0" y="65" text-anchor="middle" font-size="10" fill="#64748b">1.5us</text>
+  <line x1="1084.0" y1="74" x2="1084.0" y2="310" stroke="#e2e8f0" stroke-width="1" stroke-dasharray="3,3"/>
+  <line x1="1084.0" y1="69" x2="1084.0" y2="74" stroke="#64748b" stroke-width="1"/>
+  <text x="1084.0" y="65" text-anchor="end" font-size="10" fill="#64748b">2us</text>
+  <rect x="8" y="88" width="1114" height="22" rx="4" fill="#f8fafc"/>
+  <text x="16" y="103" font-size="11" font-weight="700" fill="#64748b">DEFAULT</text>
+  <text x="126" y="137.0" text-anchor="end" font-size="12" font-weight="600" fill="#1e293b"><title>CONVST</title>CONVST</text>
+  <path d="M144.0,146.0 H148.7 L152.7,120.0 H167.5 L171.5,146.0 H1084.0" fill="none" stroke="#0f172a" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="126" y="185.0" text-anchor="end" font-size="12" font-weight="600" fill="#1e293b"><title>BUSY</title>BUSY</text>
+  <rect x="156.2" y="168" width="3.8" height="26" fill="url(#tcl-hatch)" stroke="#0f172a" stroke-width="0.6" stroke-opacity="0.5"/>
+  <rect x="687.3" y="168" width="50.8" height="26" fill="url(#tcl-hatch)" stroke="#0f172a" stroke-width="0.6" stroke-opacity="0.5"/>
+  <path d="M144.0,194.0 H158.1 L162.1,168.0 H712.7 L716.7,194.0 H1084.0" fill="none" stroke="#0f172a" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="126" y="233.0" text-anchor="end" font-size="12" font-weight="600" fill="#1e293b"><title>~CS</title>CS</text>
+  <line x1="110.0" y1="220.0" x2="126" y2="220.0" stroke="#1e293b" stroke-width="1.2"/>
+  <rect x="888.9" y="216" width="4.7" height="26" fill="url(#tcl-hatch)" stroke="#0f172a" stroke-width="0.6" stroke-opacity="0.5"/>
+  <path d="M144.0,216.0 H891.3 L895.3,242.0 H1084.0" fill="none" stroke="#0f172a" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="126" y="281.0" text-anchor="end" font-size="12" font-weight="600" fill="#1e293b"><title>SCLK</title>SCLK</text>
+  <rect x="903.0" y="264" width="4.7" height="26" fill="url(#tcl-hatch)" stroke="#0f172a" stroke-width="0.6" stroke-opacity="0.5"/>
+  <rect x="912.5" y="264" width="4.7" height="26" fill="url(#tcl-hatch)" stroke="#0f172a" stroke-width="0.6" stroke-opacity="0.5"/>
+  <path d="M144.0,290.0 H905.4 L909.4,264.0 H914.8 L918.8,290.0 H1084.0" fill="none" stroke="#0f172a" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

@@ -8,6 +8,8 @@ Draw timing diagrams in your browser and check FPGA power sequencing, reset timi
 
 [デモ動画 / Watch demo · 57s](https://hakura040.github.io/Timing-prove/#demo) · [フルエディタ / Full editor](https://hakura040.github.io/Timing-prove/download/Timing-prove.html) · [オフライン版 / Offline](#offline)
 
+**[技術解説 10本](https://hakura040.github.io/Timing-prove/learn/ja/)** · **[10 hands-on tutorials](https://hakura040.github.io/Timing-prove/learn/en/)**
+
 **Documentation**　[日本語ガイド](docs/guide.ja.md) · [English guide](docs/guide.en.md) · [MIT](LICENSE)
 
 ## タイミング検証を試す / Check a timing diagram
@@ -36,7 +38,7 @@ In a supported browser, enable WebMCP in the full editor. Ask a compatible AI as
 
 | やりたいこと / Task | リンク / Open |
 |---|---|
-| 波形を編集して違反を再現 / Reproduce a timing violation | [日本語](https://hakura040.github.io/Timing-prove/#play) · [English](https://hakura040.github.io/Timing-prove/?lang=en#play) · 5 examples |
+| 波形を編集して違反を再現 / Reproduce a timing violation | [日本語](https://hakura040.github.io/Timing-prove/#play) · [English](https://hakura040.github.io/Timing-prove/?lang=en#play) · 8 examples |
 | KiCad 系統図、起動順序、同時逆算、受信波形 / KiCad paths, startup, design search and receiver waveforms | [Full editor](https://hakura040.github.io/Timing-prove/download/Timing-prove.html) → 出力 / Export → 回路レビュー / Circuit review |
 | 回路の判定を読む / Understand circuit results | [日本語 §6](docs/guide.ja.md#circuits) · [English §6](docs/guide.en.md#circuits) |
 | 検査を自動化 / Automate checks | [CLI](#cli) · Node.js 18+ |

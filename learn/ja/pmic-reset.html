@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="ja"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PMIC の PGOOD とリセット解除を最小・最大遅延で検証する | Timing-prove</title>
+<meta name="description" content="リセットを最低 10 ms 保持しつつ、電源確立から 16 ms 以内に解除するには、遅延をどの範囲に収める必要があるでしょうか。">
+<link rel="canonical" href="https://hakura040.github.io/Timing-prove/learn/ja/pmic-reset.html">
+<link rel="alternate" hreflang="ja" href="https://hakura040.github.io/Timing-prove/learn/ja/pmic-reset.html">
+<link rel="alternate" hreflang="en" href="https://hakura040.github.io/Timing-prove/learn/en/pmic-reset.html">
+<meta property="og:title" content="PMIC の PGOOD とリセット解除を最小・最大遅延で検証する">
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://hakura040.github.io/Timing-prove/learn/ja/pmic-reset.html">
+<meta property="og:description" content="リセットを最低 10 ms 保持しつつ、電源確立から 16 ms 以内に解除するには、遅延をどの範囲に収める必要があるでしょうか。">
+<meta property="og:image" content="https://hakura040.github.io/Timing-prove/demo/preview.jpg">
+<link rel="icon" href="../../assets/mark.svg">
+<link rel="stylesheet" href="../style.css">
+</head><body>
+<header><nav><a class="logo" href="../../?lang=ja"><img src="../../assets/mark.svg" alt="" width="29" height="29">Timing-prove</a>
+<a href="./">技術解説</a><a href="../en/pmic-reset.html" hreflang="en" lang="en">English</a></nav></header>
+<main><span class="tag">05 / 10</span>
+<h1>PMIC の PGOOD とリセット解除を最小・最大遅延で検証する</h1><p class="lead">リセットを最低 10 ms 保持しつつ、電源確立から 16 ms 以内に解除するには、遅延をどの範囲に収める必要があるでしょうか。</p>
+<div class="actions"><a class="primary" href="../../?lang=ja&amp;sample=pmic-reset#play">Playground で試す</a><a download href="../../examples/pmic-reset.tpp">原稿を保存 .tpp</a></div>
+<h2>作例の読み方</h2>
+<p>VDD が 3 V を通過した時刻を基準にします。PGOOD が立つまでの遅延は 0.1〜0.3 ms。そこからアクティブローの RESET が解除されるまでの遅延は 10〜15 ms です。解除は rising で表します。</p>
+<figure><div tabindex="0"><img src="../figures/pmic-reset.svg" alt="PMIC の PGOOD とリセット解除を最小・最大遅延で検証する"></div><figcaption>pmic-reset.tpp · 初期波形。狭い画面では横にスクロールできます。</figcaption></figure>
+<pre><code>param t_reset = [10ms..12ms..15ms]</code></pre>
+<p>保持時間には最小の 10 ms が効きます。起動期限には最長の 0.3 + 15 = 15.3 ms が効き、余裕は 700 µs。今回の上限は 16 − 0.3 = 15.7 ms、下限は 10 ms です。</p>
+<details><summary>原稿全体</summary>
+<pre><code>chart &quot;PMIC and active-low reset supervisor&quot; {
+  // Illustrative timing only. Replace values with the device specifications.
+  param t_ramp = [2ms..3ms..4ms]
+  param t_pg = [100us..200us..300us]
+  param t_reset = [10ms..12ms..15ms]
+  scale {
+    region start : 0ms..24ms width 900px
+  }
+  rail VDD (0V..3.6V) {
+    threshold V_OK = 3V
+    0ms : 0V
+    1ms : ramp(0V -&gt; 3.3V, duration=t_ramp)
+  }
+  signal PGOOD {
+    0ms : L
+    after VDD.cross(V_OK, rising) + t_pg : H
+  }
+  signal ~RESET {
+    0ms : L
+    after PGOOD.rising + t_reset : H
+  }
+  check &quot;Reset hold after power good&quot; : (~RESET.rising - PGOOD.rising) &gt;= 10ms
+  check &quot;Startup deadline&quot; : (~RESET.rising - VDD.cross(V_OK, rising)) &lt;= 16ms
+}
+</code></pre></details>
+<h2>操作と確認</h2>
+<p>t_reset の最大値を 16ms に変え、どちらの検査だけが失敗するか確認します。次に最大値を戻し、最小値を 9ms にして検査します。中央の 12ms は変更しません。</p>
+<div class="scroll"><table><thead>
+<tr><th>遅延範囲</th><th>保持余裕</th><th>期限の余裕</th></tr></thead><tbody>
+<tr><td>10–15 ms</td><td>0 ms</td><td>+700 µs</td></tr>
+<tr><td>10–16 ms</td><td>0 ms</td><td>−300 µs</td></tr>
+<tr><td>9–15 ms</td><td>−1 ms</td><td>+700 µs</td></tr></tbody></table></div>
+<aside><strong>設計に使う前に</strong>
+<p>ここでの期限の起点は 3 V 通過です。入力電源の投入からの期限なら、ランプ開始までの時間とランプ自体のばらつきも含めてください。</p></aside>
+</main>
+<footer><a href="./">← 記事一覧</a><a href="power-enable.html">電源イネーブルの AND・OR 条件と遅延公差 →</a></footer></body></html>

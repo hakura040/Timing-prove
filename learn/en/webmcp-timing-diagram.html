@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Edit a timing diagram with an AI assistant and WebMCP | Timing-prove</title>
+<meta name="description" content="How do you validate an AI edit? Keep the setup requirement fixed, move one data edge and check the resulting source diff and timing margin.">
+<link rel="canonical" href="https://hakura040.github.io/Timing-prove/learn/en/webmcp-timing-diagram.html">
+<link rel="alternate" hreflang="ja" href="https://hakura040.github.io/Timing-prove/learn/ja/webmcp-timing-diagram.html">
+<link rel="alternate" hreflang="en" href="https://hakura040.github.io/Timing-prove/learn/en/webmcp-timing-diagram.html">
+<meta property="og:title" content="Edit a timing diagram with an AI assistant and WebMCP">
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://hakura040.github.io/Timing-prove/learn/en/webmcp-timing-diagram.html">
+<meta property="og:description" content="How do you validate an AI edit? Keep the setup requirement fixed, move one data edge and check the resulting source diff and timing margin.">
+<meta property="og:image" content="https://hakura040.github.io/Timing-prove/demo/preview.jpg">
+<link rel="icon" href="../../assets/mark.svg">
+<link rel="stylesheet" href="../style.css">
+</head><body>
+<header><nav><a class="logo" href="../../?lang=en"><img src="../../assets/mark.svg" alt="" width="29" height="29">Timing-prove</a>
+<a href="./">Tutorials</a><a href="../ja/webmcp-timing-diagram.html" hreflang="ja" lang="ja">日本語</a></nav></header>
+<main><span class="tag">10 / 10</span>
+<h1>Edit a timing diagram with an AI assistant and WebMCP</h1><p class="lead">How do you validate an AI edit? Keep the setup requirement fixed, move one data edge and check the resulting source diff and timing margin.</p>
+<div class="actions"><a class="primary" href="../../download/Timing-prove.html">Open full editor</a><a href="../../?lang=en&amp;sample=setup#play">Try in Playground</a><a download href="../../examples/setup.tpp">Download .tpp</a></div>
+<h2>Read the example</h2>
+<p>Download the Setup source below and open it in the full editor. Confirm the initial +5 ns margin. With a compatible browser and assistant, open AI & tools → WebMCP. Review the data access notice before deciding whether to enable it on this page.</p>
+<figure><div tabindex="0"><img src="../figures/setup.svg" alt="Edit a timing diagram with an AI assistant and WebMCP"></div><figcaption>setup.tpp · Initial waveform. Scroll horizontally on small screens.</figcaption></figure>
+<pre><code>DATA 15ns → 21ns    CLK 25ns    Setup ≥ 5ns</code></pre>
+<p>Try asking “Propose moving only the DATA rising edge from 15ns to 21ns. Leave CLK and the 5ns setup requirement unchanged.” Inspect the replacement preview. Apply it only if the diff changes exactly that one line.</p>
+<details><summary>Complete source</summary>
+<pre><code>chart &quot;Data setup&quot; {
+  scale { region bit : 0ns..40ns width 760px }
+  signal CLK {
+    0ns : L
+    25ns : H
+    35ns : L
+  }
+  signal DATA {
+    0ns : L
+    15ns : H
+  }
+  check &quot;Setup&quot; : (CLK.rising - DATA.rising) &gt;= 5ns
+}
+</code></pre></details>
+<h2>Try it</h2>
+<p>Run the check again. Expect 25 − 21 − 5 = −1 ns. Then move the edge to 19ns and verify +1 ns. If WebMCP is unavailable, edit the example manually and perform the same independent check.</p>
+<div class="scroll"><table><thead>
+<tr><th>DATA</th><th>Required</th><th>Expected result</th></tr></thead><tbody>
+<tr><td>15 ns</td><td>5 ns</td><td>PROVED +5 ns</td></tr>
+<tr><td>21 ns</td><td>5 ns</td><td>FAIL −1 ns</td></tr>
+<tr><td>19 ns</td><td>5 ns</td><td>PROVED +1 ns</td></tr></tbody></table></div>
+<aside><strong>Before applying this to a board</strong>
+<p>Reject an edit that passes by weakening the requirement. Even with a local HTML file, the assistant may transmit design data externally. Practice with public examples and disable WebMCP when finished.</p></aside>
+</main>
+<footer><a href="./">← All tutorials</a><a href="timing-diagram.html">Draw a timing diagram and calculate setup margin →</a></footer></body></html>

@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Find a hold violation at the earliest data edge | Timing-prove</title>
+<meta name="description" content="Data falls between 21 and 25 ns. A check at the midpoint misses a hold violation. Find the failing edge and work out the smallest safe delay.">
+<link rel="canonical" href="https://hakura040.github.io/Timing-prove/learn/en/hold-time.html">
+<link rel="alternate" hreflang="ja" href="https://hakura040.github.io/Timing-prove/learn/ja/hold-time.html">
+<link rel="alternate" hreflang="en" href="https://hakura040.github.io/Timing-prove/learn/en/hold-time.html">
+<meta property="og:title" content="Find a hold violation at the earliest data edge">
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://hakura040.github.io/Timing-prove/learn/en/hold-time.html">
+<meta property="og:description" content="Data falls between 21 and 25 ns. A check at the midpoint misses a hold violation. Find the failing edge and work out the smallest safe delay.">
+<meta property="og:image" content="https://hakura040.github.io/Timing-prove/demo/preview.jpg">
+<link rel="icon" href="../../assets/mark.svg">
+<link rel="stylesheet" href="../style.css">
+</head><body>
+<header><nav><a class="logo" href="../../?lang=en"><img src="../../assets/mark.svg" alt="" width="29" height="29">Timing-prove</a>
+<a href="./">Tutorials</a><a href="../ja/hold-time.html" hreflang="ja" lang="ja">日本語</a></nav></header>
+<main><span class="tag">02 / 10</span>
+<h1>Find a hold violation at the earliest data edge</h1><p class="lead">Data falls between 21 and 25 ns. A check at the midpoint misses a hold violation. Find the failing edge and work out the smallest safe delay.</p>
+<div class="actions"><a class="primary" href="../../?lang=en&amp;sample=hold#play">Try in Playground</a><a download href="../../examples/hold.tpp">Download .tpp</a></div>
+<h2>Read the example</h2>
+<p>CLK rises at 20 ns. The receiver requires 2 ns of stable data after capture, so DATA can change at 22 ns or later. The next transition is high to low, which makes falling the relevant edge.</p>
+<figure><div tabindex="0"><img src="../figures/hold.svg" alt="Find a hold violation at the earliest data edge"></div><figcaption>hold.tpp · Initial waveform. Scroll horizontally on small screens.</figcaption></figure>
+<pre><code>check &quot;Hold&quot; : (DATA.falling - CLK.rising) &gt;= 2ns</code></pre>
+<p>Compute next transition minus capture time minus required hold. A 23 ns transition leaves 1 ns to spare. The earliest edge gives 21 − 20 − 2 = −1 ns. A representative line inside a timing band can hide this case.</p>
+<details><summary>Complete source</summary>
+<pre><code>chart &quot;Data hold after capture&quot; {
+  scale { region bit : 0ns..40ns width 760px }
+  signal CLK {
+    0ns : L
+    20ns : H
+    35ns : L
+  }
+  signal DATA {
+    0ns : H
+    [21ns..25ns] : L
+  }
+  check &quot;Hold&quot; : (DATA.falling - CLK.rising) &gt;= 2ns
+}
+</code></pre></details>
+<h2>Try it</h2>
+<p>Change just the lower bound of [21ns..25ns] to 22ns. Verify, then extend the upper bound to 28ns. Keeping the earliest edge fixed leaves this hold margin unchanged.</p>
+<div class="scroll"><table><thead>
+<tr><th>Transition</th><th>Result</th><th>Worst margin</th></tr></thead><tbody>
+<tr><td>21–25 ns</td><td>FAIL</td><td>−1 ns</td></tr>
+<tr><td>22–25 ns</td><td>PROVED</td><td>0 ns</td></tr>
+<tr><td>22–28 ns</td><td>PROVED</td><td>0 ns</td></tr></tbody></table></div>
+<aside><strong>Before applying this to a board</strong>
+<p>Adding physical delay can reduce setup margin at the next clock. Include that capture edge and recheck setup before choosing a delay element.</p></aside>
+</main>
+<footer><a href="./">← All tutorials</a><a href="i2c-data-setup.html">Check I²C data setup at the receiver →</a></footer></body></html>

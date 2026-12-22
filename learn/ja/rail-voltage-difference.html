@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="ja"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>電源立ち上がり中の電圧差を連続時間で調べる | Timing-prove</title>
+<meta name="description" content="定常時に VCCO と VCCAUX の差が 1.5 V でも、途中で 2.625 V を超える可能性があります。ランプの開始時刻だけを変えて調べます。">
+<link rel="canonical" href="https://hakura040.github.io/Timing-prove/learn/ja/rail-voltage-difference.html">
+<link rel="alternate" hreflang="ja" href="https://hakura040.github.io/Timing-prove/learn/ja/rail-voltage-difference.html">
+<link rel="alternate" hreflang="en" href="https://hakura040.github.io/Timing-prove/learn/en/rail-voltage-difference.html">
+<meta property="og:title" content="電源立ち上がり中の電圧差を連続時間で調べる">
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://hakura040.github.io/Timing-prove/learn/ja/rail-voltage-difference.html">
+<meta property="og:description" content="定常時に VCCO と VCCAUX の差が 1.5 V でも、途中で 2.625 V を超える可能性があります。ランプの開始時刻だけを変えて調べます。">
+<meta property="og:image" content="https://hakura040.github.io/Timing-prove/demo/preview.jpg">
+<link rel="icon" href="../../assets/mark.svg">
+<link rel="stylesheet" href="../style.css">
+</head><body>
+<header><nav><a class="logo" href="../../?lang=ja"><img src="../../assets/mark.svg" alt="" width="29" height="29">Timing-prove</a>
+<a href="./">技術解説</a><a href="../en/rail-voltage-difference.html" hreflang="en" lang="en">English</a></nav></header>
+<main><span class="tag">08 / 10</span>
+<h1>電源立ち上がり中の電圧差を連続時間で調べる</h1><p class="lead">定常時に VCCO と VCCAUX の差が 1.5 V でも、途中で 2.625 V を超える可能性があります。ランプの開始時刻だけを変えて調べます。</p>
+<div class="actions"><a class="primary" href="../../?lang=ja&amp;sample=voltage#play">Playground で試す</a><a download href="../../examples/voltage.tpp">原稿を保存 .tpp</a></div>
+<h2>作例の読み方</h2>
+<p>VCCAUX は 1〜3 ms に 0 V から 1.8 V、VCCO は 2〜3 ms に 0 V から 3.3 V へ上がります。比較は VCCO から VCCAUX を引く片方向です。絶対値に対する制限ではありません。</p>
+<figure><div tabindex="0"><img src="../figures/voltage.svg" alt="電源立ち上がり中の電圧差を連続時間で調べる"></div><figcaption>voltage.tpp · 初期波形。狭い画面では横にスクロールできます。</figcaption></figure>
+<pre><code>check &quot;Rail delta&quot; : always (VCCO - VCCAUX &lt;= 2.625V)</code></pre>
+<p>固定した直線ランプでは両電圧の差も区間ごとに直線です。開始・終了時刻をまとめて区切れば、各区間の最大値は端点で求まります。元の例では 2 ms で −0.9 V、3 ms で +1.5 V です。</p>
+<details><summary>原稿全体</summary>
+<pre><code>chart &quot;Rail difference during startup&quot; {
+  scale { region boot : 0ms..6ms width 800px }
+  rail VCCAUX {
+    0ms : 0V
+    1ms : ramp(0V -&gt; 1.8V, duration=2ms)
+  }
+  rail VCCO {
+    0ms : 0V
+    2ms : ramp(0V -&gt; 3.3V, duration=1ms)
+  }
+  check &quot;Rail delta&quot; : always (VCCO - VCCAUX &lt;= 2.625V)
+}
+</code></pre></details>
+<h2>操作と確認</h2>
+<p>VCCO のランプ開始だけを 2ms から 0ms に変更します。1 ms には VCCO が 3.3 V に達し、VCCAUX はまだ 0 V。終了時の差が変わらなくても 0.675 V の超過になります。</p>
+<div class="scroll"><table><thead>
+<tr><th>VCCO 開始</th><th>最大差</th><th>判定</th></tr></thead><tbody>
+<tr><td>2 ms</td><td>1.5 V</td><td>PROVED</td></tr>
+<tr><td>0 ms</td><td>3.3 V</td><td>FAIL</td></tr></tbody></table></div>
+<aside><strong>設計に使う前に</strong>
+<p>2.625 V は例題で設定した上限です。曲線やリンギング、開始順序が変わる不確定なランプにはこの固定端点の計算をそのまま使えません。UNKNOWN の場合は未確定の条件を残してください。</p></aside>
+</main>
+<footer><a href="./">← 記事一覧</a><a href="kicad-power-tree.html">KiCad から電源・GND・リセット系統図を作る →</a></footer></body></html>

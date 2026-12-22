@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="ja"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KiCad から電源・GND・リセット系統図を作る | Timing-prove</title>
+<meta name="description" content="フルエディタの基板例を使い、ネットの接続からタイミング検査に必要な情報を切り分けます。KiCad のインストールは作例の閲覧には不要です。">
+<link rel="canonical" href="https://hakura040.github.io/Timing-prove/learn/ja/kicad-power-tree.html">
+<link rel="alternate" hreflang="ja" href="https://hakura040.github.io/Timing-prove/learn/ja/kicad-power-tree.html">
+<link rel="alternate" hreflang="en" href="https://hakura040.github.io/Timing-prove/learn/en/kicad-power-tree.html">
+<meta property="og:title" content="KiCad から電源・GND・リセット系統図を作る">
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://hakura040.github.io/Timing-prove/learn/ja/kicad-power-tree.html">
+<meta property="og:description" content="フルエディタの基板例を使い、ネットの接続からタイミング検査に必要な情報を切り分けます。KiCad のインストールは作例の閲覧には不要です。">
+<meta property="og:image" content="https://hakura040.github.io/Timing-prove/demo/preview.jpg">
+<link rel="icon" href="../../assets/mark.svg">
+<link rel="stylesheet" href="../style.css">
+</head><body>
+<header><nav><a class="logo" href="../../?lang=ja"><img src="../../assets/mark.svg" alt="" width="29" height="29">Timing-prove</a>
+<a href="./">技術解説</a><a href="../en/kicad-power-tree.html" hreflang="en" lang="en">English</a></nav></header>
+<main><span class="tag">09 / 10</span>
+<h1>KiCad から電源・GND・リセット系統図を作る</h1><p class="lead">フルエディタの基板例を使い、ネットの接続からタイミング検査に必要な情報を切り分けます。KiCad のインストールは作例の閲覧には不要です。</p>
+<div class="actions"><a class="primary" href="../../download/Timing-prove.html">フルエディタを開く</a></div>
+<h2>作例の読み方</h2>
+<p>フルエディタで「出力 → 回路レビュー → 系統図の作例」を選びます。検索欄に U2.2 を入力して対象端子を絞ります。絞り込みを解除し、電源の供給経路と GND の帰路を別々に見ます。PNG で残す場合は図と入力ファイルの版を一緒に記録します。</p>
+<figure><div tabindex="0"><img src="../figures/kicad.png" alt="電源段と負荷の出力例。右端の ? は要確認です。"></div><figcaption>電源段と負荷の出力例。右端の ? は要確認です。</figcaption></figure>
+<p>+5V から U1.2、SW、L1 を経て 3V3 に至る経路を読みます。SW はスイッチングノードです。L1 の手前を 3.3 V の安定した電源として扱うと、誤った電圧を監視することになります。右端の Loads 0 は、この図で負荷が特定されていないことを示します。負荷電流を 0 A と置く根拠にはできません。</p>
+<p>自分の設計では KiCad の回路図や基板ファイルを選び、系統図を実行します。まず給電元と負荷の端子番号を回路図に照合します。次に直列抵抗やフェライトビーズの両側を追い、別名のネットに移る場所を記録します。</p>
+<h2>操作と確認</h2>
+<p>「リセット系統図の作例」も開きます。監視対象の電源、リセット出力、プルアップ先を区別します。例えば監視ICの出力がオープンドレインなら、出力が解放されてもプルアップ電源がまだ低い場合があります。</p>
+<div class="scroll"><table><thead>
+<tr><th>図</th><th>照合する箇所</th><th>追加で必要な値</th></tr></thead><tbody>
+<tr><td>電源</td><td>レギュレータ → 負荷</td><td>立上り時間</td></tr>
+<tr><td>GND</td><td>負荷 → 帰路</td><td>層とプレーンの接続</td></tr>
+<tr><td>リセット</td><td>監視出力 → 入力</td><td>しきい値と解除遅延</td></tr></tbody></table></div>
+<aside><strong>設計に使う前に</strong>
+<p>系統図の方向や帰路には推定が含まれます。Hardware UNKNOWN のままなら、配線図だけで起動を保証できません。確認したしきい値と遅延を次の電源検査に使います。</p></aside>
+</main>
+<footer><a href="./">← 記事一覧</a><a href="webmcp-timing-diagram.html">WebMCP で AI にタイミングチャートの変更を依頼する →</a></footer></body></html>

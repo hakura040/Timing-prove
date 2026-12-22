@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="950" height="278" viewBox="0 0 950 278" data-tcl-regions="[{&quot;x0&quot;:144,&quot;x1&quot;:904,&quot;startNs&quot;:0,&quot;endNs&quot;:40}]" data-tcl-ruler-y="74" data-tcl-bottom-y="214" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif">
+  <metadata>
+    <tcl:source xmlns:tcl="urn:timing-prove:source" encoding="split-cdata"><![CDATA[chart "Data hold after capture" {
+  scale { region bit : 0ns..40ns width 760px }
+  signal CLK {
+    0ns : L
+    20ns : H
+    35ns : L
+  }
+  signal DATA {
+    0ns : H
+    [21ns..25ns] : L
+  }
+  check "Hold" : (DATA.falling - CLK.rising) >= 2ns
+}
+]]></tcl:source>
+  </metadata>
+  <defs>
+    <pattern id="tcl-hatch" width="6" height="6" patternTransform="rotate(45 0 0)" patternUnits="userSpaceOnUse"><rect width="6" height="6" fill="#cbd5e1" fill-opacity="0.35"/><line x1="0" y1="0" x2="0" y2="6" stroke="#64748b" stroke-width="1.2" stroke-opacity="0.65"/></pattern>
+    <marker id="tcl-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#4f46e5"/></marker>
+    <marker id="tcl-arrow-fail" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#dc2626"/></marker>
+    <marker id="tcl-causal-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#d97706"/></marker>
+  </defs>
+  <rect x="0" y="0" width="950" height="278" fill="#ffffff"/>
+  <text x="16" y="30" font-size="15" font-weight="700" fill="#1e293b">Data hold after capture</text>
+  <rect x="738" y="13" width="196" height="24" rx="12" fill="#dc2626" fill-opacity="0.14" stroke="#dc2626" stroke-width="1"/>
+  <text x="836.0" y="29" text-anchor="middle" font-size="11" font-weight="700" fill="#dc2626">1 FAIL</text>
+  <line x1="144.0" y1="74" x2="904.0" y2="74" stroke="#64748b" stroke-width="1"/>
+  <line x1="144.0" y1="74" x2="144.0" y2="214" stroke="#e2e8f0" stroke-width="1" stroke-dasharray="3,3"/>
+  <line x1="144.0" y1="69" x2="144.0" y2="74" stroke="#64748b" stroke-width="1"/>
+  <text x="144.0" y="65" text-anchor="start" font-size="10" fill="#64748b">0ns</text>
+  <line x1="334.0" y1="74" x2="334.0" y2="214" stroke="#e2e8f0" stroke-width="1" stroke-dasharray="3,3"/>
+  <line x1="334.0" y1="69" x2="334.0" y2="74" stroke="#64748b" stroke-width="1"/>
+  <text x="334.0" y="65" text-anchor="middle" font-size="10" fill="#64748b">10ns</text>
+  <line x1="524.0" y1="74" x2="524.0" y2="214" stroke="#e2e8f0" stroke-width="1" stroke-dasharray="3,3"/>
+  <line x1="524.0" y1="69" x2="524.0" y2="74" stroke="#64748b" stroke-width="1"/>
+  <text x="524.0" y="65" text-anchor="middle" font-size="10" fill="#64748b">20ns</text>
+  <line x1="714.0" y1="74" x2="714.0" y2="214" stroke="#e2e8f0" stroke-width="1" stroke-dasharray="3,3"/>
+  <line x1="714.0" y1="69" x2="714.0" y2="74" stroke="#64748b" stroke-width="1"/>
+  <text x="714.0" y="65" text-anchor="middle" font-size="10" fill="#64748b">30ns</text>
+  <line x1="904.0" y1="74" x2="904.0" y2="214" stroke="#e2e8f0" stroke-width="1" stroke-dasharray="3,3"/>
+  <line x1="904.0" y1="69" x2="904.0" y2="74" stroke="#64748b" stroke-width="1"/>
+  <text x="904.0" y="65" text-anchor="end" font-size="10" fill="#64748b">40ns</text>
+  <rect x="8" y="88" width="934" height="22" rx="4" fill="#f8fafc"/>
+  <text x="16" y="103" font-size="11" font-weight="700" fill="#64748b">DEFAULT</text>
+  <text x="126" y="137.0" text-anchor="end" font-size="12" font-weight="600" fill="#1e293b"><title>CLK</title>CLK</text>
+  <path d="M144.0,146.0 H524.0 L528.0,120.0 H809.0 L813.0,146.0 H904.0" fill="none" stroke="#0f172a" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="126" y="185.0" text-anchor="end" font-size="12" font-weight="600" fill="#1e293b"><title>DATA</title>DATA</text>
+  <rect x="543.0" y="168" width="76.0" height="26" fill="url(#tcl-hatch)" stroke="#0f172a" stroke-width="0.6" stroke-opacity="0.5"/>
+  <path d="M144.0,168.0 H581.0 L585.0,194.0 H904.0" fill="none" stroke="#0f172a" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="16" y="234" font-size="12" fill="#dc2626">FAIL: Hold · worst margin -1ns · see timing detail</text>
+</svg>

@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Verify PMIC power-good and reset release timing | Timing-prove</title>
+<meta name="description" content="How can reset stay asserted for at least 10 ms after PGOOD and still release within 16 ms of a rail threshold crossing? Derive both bounds.">
+<link rel="canonical" href="https://hakura040.github.io/Timing-prove/learn/en/pmic-reset.html">
+<link rel="alternate" hreflang="ja" href="https://hakura040.github.io/Timing-prove/learn/ja/pmic-reset.html">
+<link rel="alternate" hreflang="en" href="https://hakura040.github.io/Timing-prove/learn/en/pmic-reset.html">
+<meta property="og:title" content="Verify PMIC power-good and reset release timing">
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://hakura040.github.io/Timing-prove/learn/en/pmic-reset.html">
+<meta property="og:description" content="How can reset stay asserted for at least 10 ms after PGOOD and still release within 16 ms of a rail threshold crossing? Derive both bounds.">
+<meta property="og:image" content="https://hakura040.github.io/Timing-prove/demo/preview.jpg">
+<link rel="icon" href="../../assets/mark.svg">
+<link rel="stylesheet" href="../style.css">
+</head><body>
+<header><nav><a class="logo" href="../../?lang=en"><img src="../../assets/mark.svg" alt="" width="29" height="29">Timing-prove</a>
+<a href="./">Tutorials</a><a href="../ja/pmic-reset.html" hreflang="ja" lang="ja">日本語</a></nav></header>
+<main><span class="tag">05 / 10</span>
+<h1>Verify PMIC power-good and reset release timing</h1><p class="lead">How can reset stay asserted for at least 10 ms after PGOOD and still release within 16 ms of a rail threshold crossing? Derive both bounds.</p>
+<div class="actions"><a class="primary" href="../../?lang=en&amp;sample=pmic-reset#play">Try in Playground</a><a download href="../../examples/pmic-reset.tpp">Download .tpp</a></div>
+<h2>Read the example</h2>
+<p>Use the 3 V crossing of VDD as the origin. PGOOD follows 0.1–0.3 ms later. The active-low RESET output then takes 10–15 ms to release. Its rising edge marks release.</p>
+<figure><div tabindex="0"><img src="../figures/pmic-reset.svg" alt="Verify PMIC power-good and reset release timing"></div><figcaption>pmic-reset.tpp · Initial waveform. Scroll horizontally on small screens.</figcaption></figure>
+<pre><code>param t_reset = [10ms..12ms..15ms]</code></pre>
+<p>The minimum delay controls the hold check. The latest release is 0.3 + 15 = 15.3 ms after the crossing, leaving 700 µs. The allowable reset delay runs from 10 ms to 16 − 0.3 = 15.7 ms.</p>
+<details><summary>Complete source</summary>
+<pre><code>chart &quot;PMIC and active-low reset supervisor&quot; {
+  // Illustrative timing only. Replace values with the device specifications.
+  param t_ramp = [2ms..3ms..4ms]
+  param t_pg = [100us..200us..300us]
+  param t_reset = [10ms..12ms..15ms]
+  scale {
+    region start : 0ms..24ms width 900px
+  }
+  rail VDD (0V..3.6V) {
+    threshold V_OK = 3V
+    0ms : 0V
+    1ms : ramp(0V -&gt; 3.3V, duration=t_ramp)
+  }
+  signal PGOOD {
+    0ms : L
+    after VDD.cross(V_OK, rising) + t_pg : H
+  }
+  signal ~RESET {
+    0ms : L
+    after PGOOD.rising + t_reset : H
+  }
+  check &quot;Reset hold after power good&quot; : (~RESET.rising - PGOOD.rising) &gt;= 10ms
+  check &quot;Startup deadline&quot; : (~RESET.rising - VDD.cross(V_OK, rising)) &lt;= 16ms
+}
+</code></pre></details>
+<h2>Try it</h2>
+<p>Raise only the maximum t_reset to 16ms and see which check fails. Restore the maximum, then lower the minimum to 9ms. Keep the typical value at 12ms throughout.</p>
+<div class="scroll"><table><thead>
+<tr><th>Reset range</th><th>Hold margin</th><th>Deadline margin</th></tr></thead><tbody>
+<tr><td>10–15 ms</td><td>0 ms</td><td>+700 µs</td></tr>
+<tr><td>10–16 ms</td><td>0 ms</td><td>−300 µs</td></tr>
+<tr><td>9–15 ms</td><td>−1 ms</td><td>+700 µs</td></tr></tbody></table></div>
+<aside><strong>Before applying this to a board</strong>
+<p>The deadline starts at the 3 V crossing. A deadline measured from input power-on must also account for ramp start and ramp duration.</p></aside>
+</main>
+<footer><a href="./">← All tutorials</a><a href="power-enable.html">Model AND and OR triggers with delay tolerance →</a></footer></body></html>

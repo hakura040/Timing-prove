@@ -1,0 +1,86 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1028" height="380" viewBox="0 0 1028 380" data-tcl-regions="[{&quot;x0&quot;:182,&quot;x1&quot;:982,&quot;startNs&quot;:0,&quot;endNs&quot;:6000000}]" data-tcl-ruler-y="74" data-tcl-bottom-y="358" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif">
+  <metadata>
+    <tcl:source xmlns:tcl="urn:timing-prove:source" encoding="split-cdata"><![CDATA[chart "Power enable" {
+  param trim = 0.5ms
+  param tolerance = [0.9..1.1]
+  param wait_time = trim * tolerance
+  scale { region start : 0ms..6ms width 800px }
+  signal A {
+    0ms : L
+    [1ms..3ms] : H
+  }
+  signal B {
+    0ms : L
+    [2ms..4ms] : H
+  }
+  signal EN {
+    0ms : L
+    after all(A.rising, B.rising) + wait_time : H
+  }
+  rail V (0V..3V) {
+    0ms : 0V
+    0ms : ramp(0V -> 3V, duration=2.7ms)
+  }
+  check "Guard" : while (V < 2.7V) assert (EN == L)
+}
+]]></tcl:source>
+  </metadata>
+  <defs>
+    <pattern id="tcl-hatch" width="6" height="6" patternTransform="rotate(45 0 0)" patternUnits="userSpaceOnUse"><rect width="6" height="6" fill="#cbd5e1" fill-opacity="0.35"/><line x1="0" y1="0" x2="0" y2="6" stroke="#64748b" stroke-width="1.2" stroke-opacity="0.65"/></pattern>
+    <marker id="tcl-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#4f46e5"/></marker>
+    <marker id="tcl-arrow-fail" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#dc2626"/></marker>
+    <marker id="tcl-causal-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#d97706"/></marker>
+  </defs>
+  <rect x="0" y="0" width="1028" height="380" fill="#ffffff"/>
+  <text x="16" y="30" font-size="15" font-weight="700" fill="#1e293b">Power enable</text>
+  <rect x="816" y="13" width="196" height="24" rx="12" fill="#16a34a" fill-opacity="0.14" stroke="#16a34a" stroke-width="1"/>
+  <text x="914.0" y="29" text-anchor="middle" font-size="11" font-weight="700" fill="#16a34a">SMT DRC: PROVED (1/1)</text>
+  <line x1="182.0" y1="74" x2="982.0" y2="74" stroke="#64748b" stroke-width="1"/>
+  <line x1="182.0" y1="74" x2="182.0" y2="358" stroke="#e2e8f0" stroke-width="1" stroke-dasharray="3,3"/>
+  <line x1="182.0" y1="69" x2="182.0" y2="74" stroke="#64748b" stroke-width="1"/>
+  <text x="182.0" y="65" text-anchor="start" font-size="10" fill="#64748b">0ns</text>
+  <line x1="315.3" y1="74" x2="315.3" y2="358" stroke="#e2e8f0" stroke-width="1" stroke-dasharray="3,3"/>
+  <line x1="315.3" y1="69" x2="315.3" y2="74" stroke="#64748b" stroke-width="1"/>
+  <text x="315.3" y="65" text-anchor="middle" font-size="10" fill="#64748b">1ms</text>
+  <line x1="448.7" y1="74" x2="448.7" y2="358" stroke="#e2e8f0" stroke-width="1" stroke-dasharray="3,3"/>
+  <line x1="448.7" y1="69" x2="448.7" y2="74" stroke="#64748b" stroke-width="1"/>
+  <text x="448.7" y="65" text-anchor="middle" font-size="10" fill="#64748b">2ms</text>
+  <line x1="582.0" y1="74" x2="582.0" y2="358" stroke="#e2e8f0" stroke-width="1" stroke-dasharray="3,3"/>
+  <line x1="582.0" y1="69" x2="582.0" y2="74" stroke="#64748b" stroke-width="1"/>
+  <text x="582.0" y="65" text-anchor="middle" font-size="10" fill="#64748b">3ms</text>
+  <line x1="715.3" y1="74" x2="715.3" y2="358" stroke="#e2e8f0" stroke-width="1" stroke-dasharray="3,3"/>
+  <line x1="715.3" y1="69" x2="715.3" y2="74" stroke="#64748b" stroke-width="1"/>
+  <text x="715.3" y="65" text-anchor="middle" font-size="10" fill="#64748b">4ms</text>
+  <line x1="848.7" y1="74" x2="848.7" y2="358" stroke="#e2e8f0" stroke-width="1" stroke-dasharray="3,3"/>
+  <line x1="848.7" y1="69" x2="848.7" y2="74" stroke="#64748b" stroke-width="1"/>
+  <text x="848.7" y="65" text-anchor="middle" font-size="10" fill="#64748b">5ms</text>
+  <line x1="982.0" y1="74" x2="982.0" y2="358" stroke="#e2e8f0" stroke-width="1" stroke-dasharray="3,3"/>
+  <line x1="982.0" y1="69" x2="982.0" y2="74" stroke="#64748b" stroke-width="1"/>
+  <text x="982.0" y="65" text-anchor="end" font-size="10" fill="#64748b">6ms</text>
+  <rect x="8" y="88" width="1012" height="22" rx="4" fill="#f8fafc"/>
+  <text x="16" y="103" font-size="11" font-weight="700" fill="#64748b">DEFAULT</text>
+  <text x="126" y="137.0" text-anchor="end" font-size="12" font-weight="600" fill="#1e293b"><title>A</title>A</text>
+  <rect x="315.3" y="120" width="266.7" height="26" fill="url(#tcl-hatch)" stroke="#0f172a" stroke-width="0.6" stroke-opacity="0.5"/>
+  <path d="M182.0,146.0 H448.7 L452.7,120.0 H982.0" fill="none" stroke="#0f172a" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="126" y="185.0" text-anchor="end" font-size="12" font-weight="600" fill="#1e293b"><title>B</title>B</text>
+  <rect x="448.7" y="168" width="266.7" height="26" fill="url(#tcl-hatch)" stroke="#0f172a" stroke-width="0.6" stroke-opacity="0.5"/>
+  <path d="M182.0,194.0 H582.0 L586.0,168.0 H982.0" fill="none" stroke="#0f172a" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="126" y="233.0" text-anchor="end" font-size="12" font-weight="600" fill="#1e293b"><title>EN</title>EN</text>
+  <rect x="508.7" y="216" width="280.0" height="26" fill="url(#tcl-hatch)" stroke="#0f172a" stroke-width="0.6" stroke-opacity="0.5"/>
+  <path d="M182.0,242.0 H648.7 L652.7,216.0 H982.0" fill="none" stroke="#0f172a" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="126" y="303.0" text-anchor="end" font-size="12" font-weight="600" fill="#1e293b"><title>V</title>V</text>
+  <line x1="182" y1="262" x2="182" y2="336" stroke="#e2e8f0" stroke-width="1"/>
+  <line x1="182" y1="336" x2="982" y2="336" stroke="#e2e8f0" stroke-width="1"/>
+  <line x1="178" y1="262" x2="182" y2="262" stroke="#64748b" stroke-width="1"/>
+  <line x1="178" y1="336" x2="182" y2="336" stroke="#64748b" stroke-width="1"/>
+  <text x="173" y="266" text-anchor="end" font-size="9.5" fill="#64748b">3V</text>
+  <text x="173" y="339" text-anchor="end" font-size="9.5" fill="#64748b">0V</text>
+  <polygon points="182.0,336.0 188.7,334.6 195.3,333.3 202.0,331.9 208.7,330.5 215.3,329.1 222.0,327.8 228.7,326.4 235.3,325.0 242.0,323.7 248.7,322.3 255.3,320.9 262.0,319.6 268.7,318.2 275.3,316.8 282.0,315.4 288.7,314.1 295.3,312.7 302.0,311.3 308.7,310.0 315.3,308.6 322.0,307.2 328.7,305.9 335.3,304.5 342.0,303.1 348.7,301.7 355.3,300.4 362.0,299.0 368.7,297.6 375.3,296.3 382.0,294.9 388.7,293.5 395.3,292.1 402.0,290.8 408.7,289.4 415.3,288.0 422.0,286.7 428.7,285.3 435.3,283.9 442.0,282.6 448.7,281.2 455.3,279.8 462.0,278.4 468.7,277.1 475.3,275.7 482.0,274.3 488.7,273.0 495.3,271.6 502.0,270.2 508.7,268.9 515.3,267.5 522.0,266.1 528.7,264.7 535.3,263.4 542.0,262.0 548.7,262.0 555.3,262.0 562.0,262.0 568.7,262.0 575.3,262.0 582.0,262.0 588.7,262.0 595.3,262.0 602.0,262.0 608.7,262.0 615.3,262.0 622.0,262.0 628.7,262.0 635.3,262.0 642.0,262.0 648.7,262.0 655.3,262.0 662.0,262.0 668.7,262.0 675.3,262.0 682.0,262.0 688.7,262.0 695.3,262.0 702.0,262.0 708.7,262.0 715.3,262.0 722.0,262.0 728.7,262.0 735.3,262.0 742.0,262.0 748.7,262.0 755.3,262.0 762.0,262.0 768.7,262.0 775.3,262.0 782.0,262.0 788.7,262.0 795.3,262.0 802.0,262.0 808.7,262.0 815.3,262.0 822.0,262.0 828.7,262.0 835.3,262.0 842.0,262.0 848.7,262.0 855.3,262.0 862.0,262.0 868.7,262.0 875.3,262.0 882.0,262.0 888.7,262.0 895.3,262.0 902.0,262.0 908.7,262.0 915.3,262.0 922.0,262.0 928.7,262.0 935.3,262.0 942.0,262.0 948.7,262.0 955.3,262.0 962.0,262.0 968.7,262.0 975.3,262.0 982.0,262.0 982.0,262.0 975.3,262.0 968.7,262.0 962.0,262.0 955.3,262.0 948.7,262.0 942.0,262.0 935.3,262.0 928.7,262.0 922.0,262.0 915.3,262.0 908.7,262.0 902.0,262.0 895.3,262.0 888.7,262.0 882.0,262.0 875.3,262.0 868.7,262.0 862.0,262.0 855.3,262.0 848.7,262.0 842.0,262.0 835.3,262.0 828.7,262.0 822.0,262.0 815.3,262.0 808.7,262.0 802.0,262.0 795.3,262.0 788.7,262.0 782.0,262.0 775.3,262.0 768.7,262.0 762.0,262.0 755.3,262.0 748.7,262.0 742.0,262.0 735.3,262.0 728.7,262.0 722.0,262.0 715.3,262.0 708.7,262.0 702.0,262.0 695.3,262.0 688.7,262.0 682.0,262.0 675.3,262.0 668.7,262.0 662.0,262.0 655.3,262.0 648.7,262.0 642.0,262.0 635.3,262.0 628.7,262.0 622.0,262.0 615.3,262.0 608.7,262.0 602.0,262.0 595.3,262.0 588.7,262.0 582.0,262.0 575.3,262.0 568.7,262.0 562.0,262.0 555.3,262.0 548.7,262.0 542.0,262.0 535.3,263.4 528.7,264.7 522.0,266.1 515.3,267.5 508.7,268.9 502.0,270.2 495.3,271.6 488.7,273.0 482.0,274.3 475.3,275.7 468.7,277.1 462.0,278.4 455.3,279.8 448.7,281.2 442.0,282.6 435.3,283.9 428.7,285.3 422.0,286.7 415.3,288.0 408.7,289.4 402.0,290.8 395.3,292.1 388.7,293.5 382.0,294.9 375.3,296.3 368.7,297.6 362.0,299.0 355.3,300.4 348.7,301.7 342.0,303.1 335.3,304.5 328.7,305.9 322.0,307.2 315.3,308.6 308.7,310.0 302.0,311.3 295.3,312.7 288.7,314.1 282.0,315.4 275.3,316.8 268.7,318.2 262.0,319.6 255.3,320.9 248.7,322.3 242.0,323.7 235.3,325.0 228.7,326.4 222.0,327.8 215.3,329.1 208.7,330.5 202.0,331.9 195.3,333.3 188.7,334.6 182.0,336.0" fill="rgba(13, 148, 136, 0.14)" stroke="none"/>
+  <polyline points="182.0,336.0 188.7,334.6 195.3,333.3 202.0,331.9 208.7,330.5 215.3,329.1 222.0,327.8 228.7,326.4 235.3,325.0 242.0,323.7 248.7,322.3 255.3,320.9 262.0,319.6 268.7,318.2 275.3,316.8 282.0,315.4 288.7,314.1 295.3,312.7 302.0,311.3 308.7,310.0 315.3,308.6 322.0,307.2 328.7,305.9 335.3,304.5 342.0,303.1 348.7,301.7 355.3,300.4 362.0,299.0 368.7,297.6 375.3,296.3 382.0,294.9 388.7,293.5 395.3,292.1 402.0,290.8 408.7,289.4 415.3,288.0 422.0,286.7 428.7,285.3 435.3,283.9 442.0,282.6 448.7,281.2 455.3,279.8 462.0,278.4 468.7,277.1 475.3,275.7 482.0,274.3 488.7,273.0 495.3,271.6 502.0,270.2 508.7,268.9 515.3,267.5 522.0,266.1 528.7,264.7 535.3,263.4 542.0,262.0 548.7,262.0 555.3,262.0 562.0,262.0 568.7,262.0 575.3,262.0 582.0,262.0 588.7,262.0 595.3,262.0 602.0,262.0 608.7,262.0 615.3,262.0 622.0,262.0 628.7,262.0 635.3,262.0 642.0,262.0 648.7,262.0 655.3,262.0 662.0,262.0 668.7,262.0 675.3,262.0 682.0,262.0 688.7,262.0 695.3,262.0 702.0,262.0 708.7,262.0 715.3,262.0 722.0,262.0 728.7,262.0 735.3,262.0 742.0,262.0 748.7,262.0 755.3,262.0 762.0,262.0 768.7,262.0 775.3,262.0 782.0,262.0 788.7,262.0 795.3,262.0 802.0,262.0 808.7,262.0 815.3,262.0 822.0,262.0 828.7,262.0 835.3,262.0 842.0,262.0 848.7,262.0 855.3,262.0 862.0,262.0 868.7,262.0 875.3,262.0 882.0,262.0 888.7,262.0 895.3,262.0 902.0,262.0 908.7,262.0 915.3,262.0 922.0,262.0 928.7,262.0 935.3,262.0 942.0,262.0 948.7,262.0 955.3,262.0 962.0,262.0 968.7,262.0 975.3,262.0 982.0,262.0" fill="none" stroke="#0d9488" stroke-width="2" stroke-linejoin="round"/>
+  <circle cx="448.7" cy="133.0" r="2.8" fill="#d97706"/>
+  <path d="M448.7,133.0 C538.7,133.0 558.7,229.0 648.7,229.0" fill="none" stroke="#d97706" stroke-width="1.5" stroke-dasharray="4,2" marker-end="url(#tcl-causal-arrow)"/>
+  <rect x="470.2" y="197.0" width="157" height="15" rx="4" fill="#ffffff" fill-opacity="0.95" stroke="#d97706" stroke-width="0.8"/>
+  <text x="548.7" y="208.0" text-anchor="middle" font-size="9.5" font-weight="700" fill="#d97706">all(A.rising, B.rising)</text>
+  <circle cx="582.0" cy="181.0" r="2.8" fill="#d97706"/>
+  <path d="M582.0,181.0 C612.0,181.0 618.7,229.0 648.7,229.0" fill="none" stroke="#d97706" stroke-width="1.5" stroke-dasharray="4,2" marker-end="url(#tcl-causal-arrow)"/>
+</svg>

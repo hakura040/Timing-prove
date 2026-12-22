@@ -1,0 +1,78 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1234" height="332" viewBox="0 0 1234 332" data-tcl-regions="[{&quot;x0&quot;:182,&quot;x1&quot;:1082,&quot;startNs&quot;:0,&quot;endNs&quot;:24000000}]" data-tcl-ruler-y="74" data-tcl-bottom-y="310" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif">
+  <metadata>
+    <tcl:source xmlns:tcl="urn:timing-prove:source" encoding="split-cdata"><![CDATA[chart "PMIC and active-low reset supervisor" {
+  // Illustrative timing only. Replace values with the device specifications.
+  param t_ramp = [2ms..3ms..4ms]
+  param t_pg = [100us..200us..300us]
+  param t_reset = [10ms..12ms..15ms]
+  scale {
+    region start : 0ms..24ms width 900px
+  }
+  rail VDD (0V..3.6V) {
+    threshold V_OK = 3V
+    0ms : 0V
+    1ms : ramp(0V -> 3.3V, duration=t_ramp)
+  }
+  signal PGOOD {
+    0ms : L
+    after VDD.cross(V_OK, rising) + t_pg : H
+  }
+  signal ~RESET {
+    0ms : L
+    after PGOOD.rising + t_reset : H
+  }
+  check "Reset hold after power good" : (~RESET.rising - PGOOD.rising) >= 10ms
+  check "Startup deadline" : (~RESET.rising - VDD.cross(V_OK, rising)) <= 16ms
+}
+]]></tcl:source>
+  </metadata>
+  <defs>
+    <pattern id="tcl-hatch" width="6" height="6" patternTransform="rotate(45 0 0)" patternUnits="userSpaceOnUse"><rect width="6" height="6" fill="#cbd5e1" fill-opacity="0.35"/><line x1="0" y1="0" x2="0" y2="6" stroke="#64748b" stroke-width="1.2" stroke-opacity="0.65"/></pattern>
+    <marker id="tcl-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#4f46e5"/></marker>
+    <marker id="tcl-arrow-fail" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#dc2626"/></marker>
+    <marker id="tcl-causal-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#d97706"/></marker>
+  </defs>
+  <rect x="0" y="0" width="1234" height="332" fill="#ffffff"/>
+  <text x="16" y="30" font-size="15" font-weight="700" fill="#1e293b">PMIC and active-low reset supervisor</text>
+  <rect x="1022" y="13" width="196" height="24" rx="12" fill="#16a34a" fill-opacity="0.14" stroke="#16a34a" stroke-width="1"/>
+  <text x="1120.0" y="29" text-anchor="middle" font-size="11" font-weight="700" fill="#16a34a">SMT DRC: PROVED (2/2)</text>
+  <line x1="182.0" y1="74" x2="1082.0" y2="74" stroke="#64748b" stroke-width="1"/>
+  <line x1="182.0" y1="74" x2="182.0" y2="310" stroke="#e2e8f0" stroke-width="1" stroke-dasharray="3,3"/>
+  <line x1="182.0" y1="69" x2="182.0" y2="74" stroke="#64748b" stroke-width="1"/>
+  <text x="182.0" y="65" text-anchor="start" font-size="10" fill="#64748b">0ns</text>
+  <line x1="369.5" y1="74" x2="369.5" y2="310" stroke="#e2e8f0" stroke-width="1" stroke-dasharray="3,3"/>
+  <line x1="369.5" y1="69" x2="369.5" y2="74" stroke="#64748b" stroke-width="1"/>
+  <text x="369.5" y="65" text-anchor="middle" font-size="10" fill="#64748b">5ms</text>
+  <line x1="557.0" y1="74" x2="557.0" y2="310" stroke="#e2e8f0" stroke-width="1" stroke-dasharray="3,3"/>
+  <line x1="557.0" y1="69" x2="557.0" y2="74" stroke="#64748b" stroke-width="1"/>
+  <text x="557.0" y="65" text-anchor="middle" font-size="10" fill="#64748b">10ms</text>
+  <line x1="744.5" y1="74" x2="744.5" y2="310" stroke="#e2e8f0" stroke-width="1" stroke-dasharray="3,3"/>
+  <line x1="744.5" y1="69" x2="744.5" y2="74" stroke="#64748b" stroke-width="1"/>
+  <text x="744.5" y="65" text-anchor="middle" font-size="10" fill="#64748b">15ms</text>
+  <line x1="932.0" y1="74" x2="932.0" y2="310" stroke="#e2e8f0" stroke-width="1" stroke-dasharray="3,3"/>
+  <line x1="932.0" y1="69" x2="932.0" y2="74" stroke="#64748b" stroke-width="1"/>
+  <text x="932.0" y="65" text-anchor="middle" font-size="10" fill="#64748b">20ms</text>
+  <line x1="1082.0" y1="74" x2="1082.0" y2="310" stroke="#e2e8f0" stroke-width="1" stroke-dasharray="3,3"/>
+  <line x1="1082.0" y1="69" x2="1082.0" y2="74" stroke="#64748b" stroke-width="1"/>
+  <text x="1082.0" y="65" text-anchor="end" font-size="10" fill="#64748b">24ms</text>
+  <rect x="8" y="88" width="1218" height="22" rx="4" fill="#f8fafc"/>
+  <text x="16" y="103" font-size="11" font-weight="700" fill="#64748b">DEFAULT</text>
+  <text x="126" y="159.0" text-anchor="end" font-size="12" font-weight="600" fill="#1e293b"><title>VDD</title>VDD</text>
+  <line x1="182" y1="118" x2="182" y2="192" stroke="#e2e8f0" stroke-width="1"/>
+  <line x1="182" y1="192" x2="1082" y2="192" stroke="#e2e8f0" stroke-width="1"/>
+  <line x1="178" y1="118" x2="182" y2="118" stroke="#64748b" stroke-width="1"/>
+  <line x1="178" y1="192" x2="182" y2="192" stroke="#64748b" stroke-width="1"/>
+  <text x="173" y="122" text-anchor="end" font-size="9.5" fill="#64748b">3.6V</text>
+  <text x="173" y="195" text-anchor="end" font-size="9.5" fill="#64748b">0V</text>
+  <line x1="182" y1="130.3" x2="1082" y2="130.3" stroke="#d97706" stroke-width="1" stroke-dasharray="4,3" stroke-opacity="0.85"/>
+  <text x="1090.0" y="133.3" text-anchor="start" font-size="9.5" font-weight="600" fill="#d97706">V_OK (3V)</text>
+  <polygon points="182.0,192.0 189.5,192.0 197.0,192.0 204.5,192.0 212.0,192.0 219.5,192.0 227.0,185.2 234.5,178.4 242.0,171.7 249.5,164.9 257.0,158.1 264.5,151.3 272.0,144.5 279.5,137.7 287.0,130.9 294.5,124.2 302.0,124.2 309.5,124.2 317.0,124.2 324.5,124.2 332.0,124.2 339.5,124.2 347.0,124.2 354.5,124.2 362.0,124.2 369.5,124.2 377.0,124.2 384.5,124.2 392.0,124.2 399.5,124.2 407.0,124.2 414.5,124.2 422.0,124.2 429.5,124.2 437.0,124.2 444.5,124.2 452.0,124.2 459.5,124.2 467.0,124.2 474.5,124.2 482.0,124.2 489.5,124.2 497.0,124.2 504.5,124.2 512.0,124.2 519.5,124.2 527.0,124.2 534.5,124.2 542.0,124.2 549.5,124.2 557.0,124.2 564.5,124.2 572.0,124.2 579.5,124.2 587.0,124.2 594.5,124.2 602.0,124.2 609.5,124.2 617.0,124.2 624.5,124.2 632.0,124.2 639.5,124.2 647.0,124.2 654.5,124.2 662.0,124.2 669.5,124.2 677.0,124.2 684.5,124.2 692.0,124.2 699.5,124.2 707.0,124.2 714.5,124.2 722.0,124.2 729.5,124.2 737.0,124.2 744.5,124.2 752.0,124.2 759.5,124.2 767.0,124.2 774.5,124.2 782.0,124.2 789.5,124.2 797.0,124.2 804.5,124.2 812.0,124.2 819.5,124.2 827.0,124.2 834.5,124.2 842.0,124.2 849.5,124.2 857.0,124.2 864.5,124.2 872.0,124.2 879.5,124.2 887.0,124.2 894.5,124.2 902.0,124.2 909.5,124.2 917.0,124.2 924.5,124.2 932.0,124.2 939.5,124.2 947.0,124.2 954.5,124.2 962.0,124.2 969.5,124.2 977.0,124.2 984.5,124.2 992.0,124.2 999.5,124.2 1007.0,124.2 1014.5,124.2 1022.0,124.2 1029.5,124.2 1037.0,124.2 1044.5,124.2 1052.0,124.2 1059.5,124.2 1067.0,124.2 1074.5,124.2 1082.0,124.2 1082.0,124.2 1074.5,124.2 1067.0,124.2 1059.5,124.2 1052.0,124.2 1044.5,124.2 1037.0,124.2 1029.5,124.2 1022.0,124.2 1014.5,124.2 1007.0,124.2 999.5,124.2 992.0,124.2 984.5,124.2 977.0,124.2 969.5,124.2 962.0,124.2 954.5,124.2 947.0,124.2 939.5,124.2 932.0,124.2 924.5,124.2 917.0,124.2 909.5,124.2 902.0,124.2 894.5,124.2 887.0,124.2 879.5,124.2 872.0,124.2 864.5,124.2 857.0,124.2 849.5,124.2 842.0,124.2 834.5,124.2 827.0,124.2 819.5,124.2 812.0,124.2 804.5,124.2 797.0,124.2 789.5,124.2 782.0,124.2 774.5,124.2 767.0,124.2 759.5,124.2 752.0,124.2 744.5,124.2 737.0,124.2 729.5,124.2 722.0,124.2 714.5,124.2 707.0,124.2 699.5,124.2 692.0,124.2 684.5,124.2 677.0,124.2 669.5,124.2 662.0,124.2 654.5,124.2 647.0,124.2 639.5,124.2 632.0,124.2 624.5,124.2 617.0,124.2 609.5,124.2 602.0,124.2 594.5,124.2 587.0,124.2 579.5,124.2 572.0,124.2 564.5,124.2 557.0,124.2 549.5,124.2 542.0,124.2 534.5,124.2 527.0,124.2 519.5,124.2 512.0,124.2 504.5,124.2 497.0,124.2 489.5,124.2 482.0,124.2 474.5,124.2 467.0,124.2 459.5,124.2 452.0,124.2 444.5,124.2 437.0,124.2 429.5,124.2 422.0,124.2 414.5,124.2 407.0,124.2 399.5,124.2 392.0,124.2 384.5,124.2 377.0,124.2 369.5,124.2 362.0,127.6 354.5,130.9 347.0,134.3 339.5,137.7 332.0,141.1 324.5,144.5 317.0,147.9 309.5,151.3 302.0,154.7 294.5,158.1 287.0,161.5 279.5,164.9 272.0,168.3 264.5,171.7 257.0,175.0 249.5,178.4 242.0,181.8 234.5,185.2 227.0,188.6 219.5,192.0 212.0,192.0 204.5,192.0 197.0,192.0 189.5,192.0 182.0,192.0" fill="rgba(13, 148, 136, 0.14)" stroke="none"/>
+  <polyline points="182.0,192.0 189.5,192.0 197.0,192.0 204.5,192.0 212.0,192.0 219.5,192.0 227.0,187.5 234.5,183.0 242.0,178.4 249.5,173.9 257.0,169.4 264.5,164.9 272.0,160.3 279.5,155.8 287.0,151.3 294.5,146.8 302.0,142.3 309.5,137.7 317.0,133.2 324.5,128.7 332.0,124.2 339.5,124.2 347.0,124.2 354.5,124.2 362.0,124.2 369.5,124.2 377.0,124.2 384.5,124.2 392.0,124.2 399.5,124.2 407.0,124.2 414.5,124.2 422.0,124.2 429.5,124.2 437.0,124.2 444.5,124.2 452.0,124.2 459.5,124.2 467.0,124.2 474.5,124.2 482.0,124.2 489.5,124.2 497.0,124.2 504.5,124.2 512.0,124.2 519.5,124.2 527.0,124.2 534.5,124.2 542.0,124.2 549.5,124.2 557.0,124.2 564.5,124.2 572.0,124.2 579.5,124.2 587.0,124.2 594.5,124.2 602.0,124.2 609.5,124.2 617.0,124.2 624.5,124.2 632.0,124.2 639.5,124.2 647.0,124.2 654.5,124.2 662.0,124.2 669.5,124.2 677.0,124.2 684.5,124.2 692.0,124.2 699.5,124.2 707.0,124.2 714.5,124.2 722.0,124.2 729.5,124.2 737.0,124.2 744.5,124.2 752.0,124.2 759.5,124.2 767.0,124.2 774.5,124.2 782.0,124.2 789.5,124.2 797.0,124.2 804.5,124.2 812.0,124.2 819.5,124.2 827.0,124.2 834.5,124.2 842.0,124.2 849.5,124.2 857.0,124.2 864.5,124.2 872.0,124.2 879.5,124.2 887.0,124.2 894.5,124.2 902.0,124.2 909.5,124.2 917.0,124.2 924.5,124.2 932.0,124.2 939.5,124.2 947.0,124.2 954.5,124.2 962.0,124.2 969.5,124.2 977.0,124.2 984.5,124.2 992.0,124.2 999.5,124.2 1007.0,124.2 1014.5,124.2 1022.0,124.2 1029.5,124.2 1037.0,124.2 1044.5,124.2 1052.0,124.2 1059.5,124.2 1067.0,124.2 1074.5,124.2 1082.0,124.2" fill="none" stroke="#0d9488" stroke-width="2" stroke-linejoin="round"/>
+  <text x="126" y="233.0" text-anchor="end" font-size="12" font-weight="600" fill="#1e293b"><title>PGOOD</title>PGOOD</text>
+  <rect x="291.4" y="216" width="75.7" height="26" fill="url(#tcl-hatch)" stroke="#0f172a" stroke-width="0.6" stroke-opacity="0.5"/>
+  <path d="M182.0,242.0 H329.3 L333.3,216.0 H1082.0" fill="none" stroke="#0f172a" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="126" y="281.0" text-anchor="end" font-size="12" font-weight="600" fill="#1e293b"><title>~RESET</title>RESET</text>
+  <line x1="88.8" y1="268.0" x2="126" y2="268.0" stroke="#1e293b" stroke-width="1.2"/>
+  <rect x="666.4" y="264" width="263.2" height="26" fill="url(#tcl-hatch)" stroke="#0f172a" stroke-width="0.6" stroke-opacity="0.5"/>
+  <path d="M182.0,290.0 H779.3 L783.3,264.0 H1082.0" fill="none" stroke="#0f172a" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

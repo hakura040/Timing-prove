@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Timing diagram and power sequencing tutorials | Timing-prove</title>
+<meta name="description" content="Ten hands-on guides to drawing waveforms, calculating worst-case margins and fixing violations. Start at 01 for the basics or jump to 07 for FPGA power sequencing.">
+<link rel="canonical" href="https://hakura040.github.io/Timing-prove/learn/en/">
+<link rel="alternate" hreflang="ja" href="https://hakura040.github.io/Timing-prove/learn/ja/">
+<link rel="alternate" hreflang="en" href="https://hakura040.github.io/Timing-prove/learn/en/">
+<meta property="og:title" content="Timing diagram and power sequencing tutorials">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://hakura040.github.io/Timing-prove/learn/en/">
+<meta property="og:description" content="Ten hands-on guides to drawing waveforms, calculating worst-case margins and fixing violations. Start at 01 for the basics or jump to 07 for FPGA power sequencing.">
+<meta property="og:image" content="https://hakura040.github.io/Timing-prove/demo/preview.jpg">
+<link rel="icon" href="../../assets/mark.svg">
+<link rel="stylesheet" href="../style.css">
+</head><body>
+<header><nav><a class="logo" href="../../?lang=en"><img src="../../assets/mark.svg" alt="" width="29" height="29">Timing-prove</a>
+<a href="./">Tutorials</a><a href="../ja/" hreflang="ja" lang="ja">日本語</a></nav></header>
+<main><span class="tag">TIMING-PROVE / LEARN</span>
+<h1>Timing diagram and power sequencing tutorials</h1><p class="lead">Ten hands-on guides to drawing waveforms, calculating worst-case margins and fixing violations. Start at 01 for the basics or jump to 07 for FPGA power sequencing.</p><div class="list"><a class="item" href="timing-diagram.html"><span class="tag">01 / 10</span>
+<h2>Draw a timing diagram and calculate setup margin</h2>
+<p>With a clock edge at 25 ns, how late can data arrive? Draw two signals and find the exact transition from a passing setup check to a violation.</p></a>
+<a class="item" href="hold-time.html"><span class="tag">02 / 10</span>
+<h2>Find a hold violation at the earliest data edge</h2>
+<p>Data falls between 21 and 25 ns. A check at the midpoint misses a hold violation. Find the failing edge and work out the smallest safe delay.</p></a>
+<a class="item" href="i2c-data-setup.html"><span class="tag">03 / 10</span>
+<h2>Check I²C data setup at the receiver</h2>
+<p>When both SDA and SCL have timing windows, which pair of edges determines tSU_DAT? Derive the receiver margin and test the zero boundary.</p></a>
+<a class="item" href="sar-adc-spi.html"><span class="tag">04 / 10</span>
+<h2>Budget SPI readout time after SAR ADC conversion</h2>
+<p>At 500 kSPS the sample period is 2 µs. Check that CS falls after conversion, then separately budget the time needed for an entire SPI frame.</p></a>
+<a class="item" href="pmic-reset.html"><span class="tag">05 / 10</span>
+<h2>Verify PMIC power-good and reset release timing</h2>
+<p>How can reset stay asserted for at least 10 ms after PGOOD and still release within 16 ms of a rail threshold crossing? Derive both bounds.</p></a>
+<a class="item" href="power-enable.html"><span class="tag">06 / 10</span>
+<h2>Model AND and OR triggers with delay tolerance</h2>
+<p>Two enables feed a timer with ±10% tolerance. Find out whether EN can assert before the rail reaches 2.7 V.</p></a>
+<a class="item" href="fpga-power-sequencing.html"><span class="tag">07 / 10</span>
+<h2>Build a four-rail FPGA power sequence</h2>
+<p>Model Artix-7 startup and find out why an external device starts communicating too early. Fix two violations by moving one event.</p></a>
+<a class="item" href="rail-voltage-difference.html"><span class="tag">08 / 10</span>
+<h2>Check voltage differences throughout a power ramp</h2>
+<p>Two rails settle 1.5 V apart, yet their difference can exceed 2.625 V during startup. Test the entire ramp by moving one start time.</p></a>
+<a class="item" href="kicad-power-tree.html"><span class="tag">09 / 10</span>
+<h2>Trace power, ground and reset paths in KiCad designs</h2>
+<p>Use the built-in board example to separate connectivity from the evidence needed for a timing check. You can explore the demo without installing KiCad.</p></a>
+<a class="item" href="webmcp-timing-diagram.html"><span class="tag">10 / 10</span>
+<h2>Edit a timing diagram with an AI assistant and WebMCP</h2>
+<p>How do you validate an AI edit? Keep the setup requirement fixed, move one data edge and check the resulting source diff and timing margin.</p></a>
+</div>
+</main>
+<footer><a href="./">← All tutorials</a><a href="../../?lang=en#play">Playground →</a></footer></body></html>

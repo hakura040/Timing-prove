@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Draw a timing diagram and calculate setup margin | Timing-prove</title>
+<meta name="description" content="With a clock edge at 25 ns, how late can data arrive? Draw two signals and find the exact transition from a passing setup check to a violation.">
+<link rel="canonical" href="https://hakura040.github.io/Timing-prove/learn/en/timing-diagram.html">
+<link rel="alternate" hreflang="ja" href="https://hakura040.github.io/Timing-prove/learn/ja/timing-diagram.html">
+<link rel="alternate" hreflang="en" href="https://hakura040.github.io/Timing-prove/learn/en/timing-diagram.html">
+<meta property="og:title" content="Draw a timing diagram and calculate setup margin">
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://hakura040.github.io/Timing-prove/learn/en/timing-diagram.html">
+<meta property="og:description" content="With a clock edge at 25 ns, how late can data arrive? Draw two signals and find the exact transition from a passing setup check to a violation.">
+<meta property="og:image" content="https://hakura040.github.io/Timing-prove/demo/preview.jpg">
+<link rel="icon" href="../../assets/mark.svg">
+<link rel="stylesheet" href="../style.css">
+</head><body>
+<header><nav><a class="logo" href="../../?lang=en"><img src="../../assets/mark.svg" alt="" width="29" height="29">Timing-prove</a>
+<a href="./">Tutorials</a><a href="../ja/timing-diagram.html" hreflang="ja" lang="ja">日本語</a></nav></header>
+<main><span class="tag">01 / 10</span>
+<h1>Draw a timing diagram and calculate setup margin</h1><p class="lead">With a clock edge at 25 ns, how late can data arrive? Draw two signals and find the exact transition from a passing setup check to a violation.</p>
+<div class="actions"><a class="primary" href="../../?lang=en&amp;sample=setup#play">Try in Playground</a><a download href="../../examples/setup.tpp">Download .tpp</a></div>
+<h2>Read the example</h2>
+<p>Open Setup in the Playground. To start from a blank editor, paste the complete source shown below. The scale sets the viewing window. Each signal starts at a specified level. CLK starts low, rises at 25 ns and falls at 35 ns. DATA rises at 15 ns.</p>
+<figure><div tabindex="0"><img src="../figures/setup.svg" alt="Draw a timing diagram and calculate setup margin"></div><figcaption>setup.tpp · Initial waveform. Scroll horizontally on small screens.</figcaption></figure>
+<pre><code>check &quot;Setup&quot; : (CLK.rising - DATA.rising) &gt;= 5ns</code></pre>
+<p>The receiver sees stable data for 25 − 15 = 10 ns. Subtract the required 5 ns to get the margin. The comparison includes equality, so the latest acceptable arrival is 20 ns.</p>
+<details><summary>Complete source</summary>
+<pre><code>chart &quot;Data setup&quot; {
+  scale { region bit : 0ns..40ns width 760px }
+  signal CLK {
+    0ns : L
+    25ns : H
+    35ns : L
+  }
+  signal DATA {
+    0ns : L
+    15ns : H
+  }
+  check &quot;Setup&quot; : (CLK.rising - DATA.rising) &gt;= 5ns
+}
+</code></pre></details>
+<h2>Try it</h2>
+<p>Change only the 15ns under DATA to 21ns and select Verify. Repeat with 20ns and 19ns. Save the .tpp for further editing. Review comments before sharing an SVG because it embeds the source.</p>
+<div class="scroll"><table><thead>
+<tr><th>DATA</th><th>Result</th><th>Margin</th></tr></thead><tbody>
+<tr><td>15 ns</td><td>PROVED</td><td>+5 ns</td></tr>
+<tr><td>21 ns</td><td>FAIL</td><td>−1 ns</td></tr>
+<tr><td>20 ns</td><td>PROVED</td><td>0 ns</td></tr>
+<tr><td>19 ns</td><td>PROVED</td><td>+1 ns</td></tr></tbody></table></div>
+<aside><strong>Before applying this to a board</strong>
+<p>This check covers the selected rising edges. Also check hold time if the next data transition could arrive too early.</p></aside>
+</main>
+<footer><a href="./">← All tutorials</a><a href="hold-time.html">Find a hold violation at the earliest data edge →</a></footer></body></html>

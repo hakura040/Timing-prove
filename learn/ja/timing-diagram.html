@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="ja"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>タイミングチャートの作り方とセットアップ時間の計算 | Timing-prove</title>
+<meta name="description" content="クロックが 25 ns で立ち上がるとき、データをいつまでに確定させればよいでしょうか。2本の波形を描き、合格から違反に変わる境界を探します。">
+<link rel="canonical" href="https://hakura040.github.io/Timing-prove/learn/ja/timing-diagram.html">
+<link rel="alternate" hreflang="ja" href="https://hakura040.github.io/Timing-prove/learn/ja/timing-diagram.html">
+<link rel="alternate" hreflang="en" href="https://hakura040.github.io/Timing-prove/learn/en/timing-diagram.html">
+<meta property="og:title" content="タイミングチャートの作り方とセットアップ時間の計算">
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://hakura040.github.io/Timing-prove/learn/ja/timing-diagram.html">
+<meta property="og:description" content="クロックが 25 ns で立ち上がるとき、データをいつまでに確定させればよいでしょうか。2本の波形を描き、合格から違反に変わる境界を探します。">
+<meta property="og:image" content="https://hakura040.github.io/Timing-prove/demo/preview.jpg">
+<link rel="icon" href="../../assets/mark.svg">
+<link rel="stylesheet" href="../style.css">
+</head><body>
+<header><nav><a class="logo" href="../../?lang=ja"><img src="../../assets/mark.svg" alt="" width="29" height="29">Timing-prove</a>
+<a href="./">技術解説</a><a href="../en/timing-diagram.html" hreflang="en" lang="en">English</a></nav></header>
+<main><span class="tag">01 / 10</span>
+<h1>タイミングチャートの作り方とセットアップ時間の計算</h1><p class="lead">クロックが 25 ns で立ち上がるとき、データをいつまでに確定させればよいでしょうか。2本の波形を描き、合格から違反に変わる境界を探します。</p>
+<div class="actions"><a class="primary" href="../../?lang=ja&amp;sample=setup#play">Playground で試す</a><a download href="../../examples/setup.tpp">原稿を保存 .tpp</a></div>
+<h2>作例の読み方</h2>
+<p>Playground で Setup を開きます。空の原稿から描く場合は、下の「原稿全体」をコピーして編集欄に貼り付けます。scale は表示範囲、signal は信号です。CLK は 0 ns で L、25 ns で H、35 ns で L になります。DATA は 15 ns で H になります。</p>
+<figure><div tabindex="0"><img src="../figures/setup.svg" alt="タイミングチャートの作り方とセットアップ時間の計算"></div><figcaption>setup.tpp · 初期波形。狭い画面では横にスクロールできます。</figcaption></figure>
+<pre><code>check &quot;Setup&quot; : (CLK.rising - DATA.rising) &gt;= 5ns</code></pre>
+<p>受信側でデータが安定してからクロックまでの時間は 25 − 15 = 10 ns。ここから必要な 5 ns を引いた値が余裕です。比較に等号を含むので、最も遅い合格時刻は 20 ns です。</p>
+<details><summary>原稿全体</summary>
+<pre><code>chart &quot;Data setup&quot; {
+  scale { region bit : 0ns..40ns width 760px }
+  signal CLK {
+    0ns : L
+    25ns : H
+    35ns : L
+  }
+  signal DATA {
+    0ns : L
+    15ns : H
+  }
+  check &quot;Setup&quot; : (CLK.rising - DATA.rising) &gt;= 5ns
+}
+</code></pre></details>
+<h2>操作と確認</h2>
+<p>DATA の 15ns だけを 21ns に変更して「検証する」を押します。次に 20ns、19ns で繰り返します。最後に .tpp を保存すると再編集できます。SVG には原稿も入るので、共有前にコメントも確認してください。</p>
+<div class="scroll"><table><thead>
+<tr><th>DATA</th><th>判定</th><th>余裕</th></tr></thead><tbody>
+<tr><td>15 ns</td><td>PROVED</td><td>+5 ns</td></tr>
+<tr><td>21 ns</td><td>FAIL</td><td>−1 ns</td></tr>
+<tr><td>20 ns</td><td>PROVED</td><td>0 ns</td></tr>
+<tr><td>19 ns</td><td>PROVED</td><td>+1 ns</td></tr></tbody></table></div>
+<aside><strong>設計に使う前に</strong>
+<p>この検査は選んだ立ち上がりだけが対象です。次のデータ変化が早すぎる場合は、ホールド時間も調べます。</p></aside>
+</main>
+<footer><a href="./">← 記事一覧</a><a href="hold-time.html">ホールド時間の違反を最早エッジから見つける →</a></footer></body></html>

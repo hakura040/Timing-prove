@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trace power, ground and reset paths in KiCad designs | Timing-prove</title>
+<meta name="description" content="Use the built-in board example to separate connectivity from the evidence needed for a timing check. You can explore the demo without installing KiCad.">
+<link rel="canonical" href="https://hakura040.github.io/Timing-prove/learn/en/kicad-power-tree.html">
+<link rel="alternate" hreflang="ja" href="https://hakura040.github.io/Timing-prove/learn/ja/kicad-power-tree.html">
+<link rel="alternate" hreflang="en" href="https://hakura040.github.io/Timing-prove/learn/en/kicad-power-tree.html">
+<meta property="og:title" content="Trace power, ground and reset paths in KiCad designs">
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://hakura040.github.io/Timing-prove/learn/en/kicad-power-tree.html">
+<meta property="og:description" content="Use the built-in board example to separate connectivity from the evidence needed for a timing check. You can explore the demo without installing KiCad.">
+<meta property="og:image" content="https://hakura040.github.io/Timing-prove/demo/preview.jpg">
+<link rel="icon" href="../../assets/mark.svg">
+<link rel="stylesheet" href="../style.css">
+</head><body>
+<header><nav><a class="logo" href="../../?lang=en"><img src="../../assets/mark.svg" alt="" width="29" height="29">Timing-prove</a>
+<a href="./">Tutorials</a><a href="../ja/kicad-power-tree.html" hreflang="ja" lang="ja">日本語</a></nav></header>
+<main><span class="tag">09 / 10</span>
+<h1>Trace power, ground and reset paths in KiCad designs</h1><p class="lead">Use the built-in board example to separate connectivity from the evidence needed for a timing check. You can explore the demo without installing KiCad.</p>
+<div class="actions"><a class="primary" href="../../download/Timing-prove.html">Open full editor</a></div>
+<h2>Read the example</h2>
+<p>Open the full editor and select Export → Circuit review → Demo · 系統図の作例. Search for U2.2 to focus on one pin. Clear the search and examine supply and return paths separately. When saving a diagram as PNG, record the input revision alongside it.</p>
+<figure><div tabindex="0"><img src="../figures/kicad.png" alt="Power stages and loads. The question mark flags an unresolved connection."></div><figcaption>Power stages and loads. The question mark flags an unresolved connection.</figcaption></figure>
+<p>Follow +5V through U1.2, SW and L1 to 3V3. SW is the switching node. Measuring before L1 would give a different waveform from the regulated 3.3 V rail. Loads 0 means no loads were identified in this view. Do not assume a load current of zero.</p>
+<p>For your design, select the KiCad schematic or board files and run the KiCad diagram tool. Compare source and load pin numbers with the schematic. Trace both sides of series resistors and ferrite beads, noting where the net name changes.</p>
+<h2>Try it</h2>
+<p>Open Reset tree as a second example. Identify the monitored supply, reset output and pull-up supply separately. An open-drain supervisor can release its output while the pull-up supply is still too low to produce a logic high.</p>
+<div class="scroll"><table><thead>
+<tr><th>View</th><th>Trace</th><th>Also needed</th></tr></thead><tbody>
+<tr><td>Power</td><td>Regulator → load</td><td>Ramp time</td></tr>
+<tr><td>GND</td><td>Load → return</td><td>Plane and layer connectivity</td></tr>
+<tr><td>Reset</td><td>Supervisor → input</td><td>Thresholds and release delay</td></tr></tbody></table></div>
+<aside><strong>Before applying this to a board</strong>
+<p>Direction and return paths can be inferred. Hardware UNKNOWN means the diagram alone cannot establish startup behavior. Carry the confirmed thresholds and delays into the PMIC check.</p></aside>
+</main>
+<footer><a href="./">← All tutorials</a><a href="webmcp-timing-diagram.html">Edit a timing diagram with an AI assistant and WebMCP →</a></footer></body></html>

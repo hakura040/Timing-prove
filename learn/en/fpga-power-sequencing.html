@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Build a four-rail FPGA power sequence | Timing-prove</title>
+<meta name="description" content="Model Artix-7 startup and find out why an external device starts communicating too early. Fix two violations by moving one event.">
+<link rel="canonical" href="https://hakura040.github.io/Timing-prove/learn/en/fpga-power-sequencing.html">
+<link rel="alternate" hreflang="ja" href="https://hakura040.github.io/Timing-prove/learn/ja/fpga-power-sequencing.html">
+<link rel="alternate" hreflang="en" href="https://hakura040.github.io/Timing-prove/learn/en/fpga-power-sequencing.html">
+<meta property="og:title" content="Build a four-rail FPGA power sequence">
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://hakura040.github.io/Timing-prove/learn/en/fpga-power-sequencing.html">
+<meta property="og:description" content="Model Artix-7 startup and find out why an external device starts communicating too early. Fix two violations by moving one event.">
+<meta property="og:image" content="https://hakura040.github.io/Timing-prove/demo/preview.jpg">
+<link rel="icon" href="../../assets/mark.svg">
+<link rel="stylesheet" href="../style.css">
+</head><body>
+<header><nav><a class="logo" href="../../?lang=en"><img src="../../assets/mark.svg" alt="" width="29" height="29">Timing-prove</a>
+<a href="./">Tutorials</a><a href="../ja/fpga-power-sequencing.html" hreflang="ja" lang="ja">日本語</a></nav></header>
+<main><span class="tag">07 / 10</span>
+<h1>Build a four-rail FPGA power sequence</h1><p class="lead">Model Artix-7 startup and find out why an external device starts communicating too early. Fix two violations by moving one event.</p>
+<div class="actions"><a class="primary" href="../../?lang=en&amp;sample=01-start#play">Try in Playground</a><a download href="../../demo/01-start.tpp">Download .tpp</a><a href="../../?lang=en#demo">Watch demo</a><a download href="../../demo/02-fixed.tpp">After .tpp</a></div>
+<h2>Read the example</h2>
+<p>Assume a TI TPS65400 starts VCCINT and VCCBRAM at 1 ms, VCCAUX at 3 ms and VCCO at 5 ms. A TI TPS3808G33 monitors the 3.3 V rail. DONE represents configuration completion on an AMD XC7A35T. START belongs to the external device.</p>
+<figure><div tabindex="0"><img src="../figures/01-start.svg" alt="Build a four-rail FPGA power sequence"></div><figcaption>01-start.tpp · Initial waveform. Scroll horizontally on small screens.</figcaption></figure>
+<pre><code>after VCCO.cross(OK, rising) + [3ms..5ms] : H</code></pre>
+<p>The 3.07 V crossing occurs at 5 + 1.1 × 3.07 / 3.3 ≈ 6.0233 ms. Reset may release 5 ms later, around 11.0233 ms. DONE arrives by 10 ms. Waiting 1 ms after both puts the boundary near 12.0233 ms. Choose 14 ms to avoid rounding at the limit.</p>
+<details><summary>Complete source</summary>
+<pre><code>chart &quot;Artix-7 | FPGA startup&quot; {
+  // TPS65400 -&gt; XC7A35T • design example
+  // Assumed timings, not device limits
+  scale { region boot : 0ms..16ms width 900px }
+  rail VCCINT {
+    threshold OK = 0.9V
+    0ms : 0V
+    1ms : ramp(0V -&gt; 1V, duration=1ms)
+  }
+  rail VCCBRAM {
+    0ms : 0V
+    1ms : ramp(0V -&gt; 1V, duration=1ms)
+  }
+  rail VCCAUX {
+    threshold OK = 1.62V
+    0ms : 0V
+    3ms : ramp(0V -&gt; 1.8V, duration=1ms)
+  }
+  rail VCCO {
+    threshold OK = 3.07V
+    0ms : 0V
+    5ms : ramp(0V -&gt; 3.3V, duration=1.1ms)
+  }
+  // TPS3808G33 on the 3.3 V rail
+  signal ~RESET {
+    0ms : L
+    after VCCO.cross(OK, rising) + [3ms..5ms] : H
+  }
+  signal DONE {
+    0ms : L
+    [9ms..10ms] : H
+  }
+  signal START {
+    0ms : L
+    10ms : H
+  }
+  check &quot;Rail order&quot; : (VCCAUX.cross(OK, rising) - VCCINT.cross(OK, rising)) &gt;= 1ms
+  check &quot;Voltage&quot; : always (VCCO - VCCAUX &lt;= 2.625V)
+  check &quot;Config&quot; : (START.rising - DONE.rising) &gt;= 1ms
+  check &quot;Reset&quot; : (START.rising - ~RESET.rising) &gt;= 1ms
+}
+</code></pre></details>
+<h2>Try it</h2>
+<p>In the Playground, change only the 10ms under START to 14ms. To try dragging, save the original .tpp and open it in the full editor. Drag the blue START handle to 14 ms, review the proposed changes and apply them.</p>
+<div class="scroll"><table><thead>
+<tr><th>START</th><th>Config margin</th><th>Reset margin</th></tr></thead><tbody>
+<tr><td>10 ms</td><td>−1 ms</td><td>−2.0233 ms</td></tr>
+<tr><td>14 ms</td><td>+3 ms</td><td>+1.9767 ms</td></tr></tbody></table></div>
+<aside><strong>Before applying this to a board</strong>
+<p>This is a hypothetical board. The 3.07 V threshold is nominal. Release delay and DONE timing are assumptions. VCCBRAM is drawn only. Check threshold tolerance, timing capacitance, configuration mode and user logic readiness on hardware.</p></aside>
+<p><a href="https://www.ti.com/product/TPS65400">TI TPS65400</a> · <a href="https://www.ti.com/product/TPS3808">TI TPS3808</a> · <a href="https://docs.amd.com/v/u/en-US/ds181_Artix_7_Data_Sheet">AMD DS181</a></p>
+</main>
+<footer><a href="./">← All tutorials</a><a href="rail-voltage-difference.html">Check voltage differences throughout a power ramp →</a></footer></body></html>

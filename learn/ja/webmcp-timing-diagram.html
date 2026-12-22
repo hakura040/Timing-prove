@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="ja"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WebMCP で AI にタイミングチャートの変更を依頼する | Timing-prove</title>
+<meta name="description" content="AI が作った変更をどう確認すればよいでしょうか。セットアップ時間の要求を固定し、データの立ち上がりだけを変える例で差分を確認します。">
+<link rel="canonical" href="https://hakura040.github.io/Timing-prove/learn/ja/webmcp-timing-diagram.html">
+<link rel="alternate" hreflang="ja" href="https://hakura040.github.io/Timing-prove/learn/ja/webmcp-timing-diagram.html">
+<link rel="alternate" hreflang="en" href="https://hakura040.github.io/Timing-prove/learn/en/webmcp-timing-diagram.html">
+<meta property="og:title" content="WebMCP で AI にタイミングチャートの変更を依頼する">
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://hakura040.github.io/Timing-prove/learn/ja/webmcp-timing-diagram.html">
+<meta property="og:description" content="AI が作った変更をどう確認すればよいでしょうか。セットアップ時間の要求を固定し、データの立ち上がりだけを変える例で差分を確認します。">
+<meta property="og:image" content="https://hakura040.github.io/Timing-prove/demo/preview.jpg">
+<link rel="icon" href="../../assets/mark.svg">
+<link rel="stylesheet" href="../style.css">
+</head><body>
+<header><nav><a class="logo" href="../../?lang=ja"><img src="../../assets/mark.svg" alt="" width="29" height="29">Timing-prove</a>
+<a href="./">技術解説</a><a href="../en/webmcp-timing-diagram.html" hreflang="en" lang="en">English</a></nav></header>
+<main><span class="tag">10 / 10</span>
+<h1>WebMCP で AI にタイミングチャートの変更を依頼する</h1><p class="lead">AI が作った変更をどう確認すればよいでしょうか。セットアップ時間の要求を固定し、データの立ち上がりだけを変える例で差分を確認します。</p>
+<div class="actions"><a class="primary" href="../../download/Timing-prove.html">フルエディタを開く</a><a href="../../?lang=ja&amp;sample=setup#play">Playground で試す</a><a download href="../../examples/setup.tpp">原稿を保存 .tpp</a></div>
+<h2>作例の読み方</h2>
+<p>下の Setup 原稿を保存し、フルエディタで開きます。まず余裕 +5 ns を確認します。対応ブラウザと対応 AI がある場合は「AI・その他 → WebMCP」を開きます。共有範囲を確認し、このページでの利用を許可した場合にだけ次に進みます。</p>
+<figure><div tabindex="0"><img src="../figures/setup.svg" alt="WebMCP で AI にタイミングチャートの変更を依頼する"></div><figcaption>setup.tpp · 初期波形。狭い画面では横にスクロールできます。</figcaption></figure>
+<pre><code>DATA 15ns → 21ns    CLK 25ns    Setup ≥ 5ns</code></pre>
+<p>依頼例「DATA の立ち上がりだけを 15ns から 21ns に変更する案を示して。CLK と 5ns の検査条件は変更しないでください」。置換案のプレビューで、変更が1行だけであることを確かめてから適用します。</p>
+<details><summary>原稿全体</summary>
+<pre><code>chart &quot;Data setup&quot; {
+  scale { region bit : 0ns..40ns width 760px }
+  signal CLK {
+    0ns : L
+    25ns : H
+    35ns : L
+  }
+  signal DATA {
+    0ns : L
+    15ns : H
+  }
+  check &quot;Setup&quot; : (CLK.rising - DATA.rising) &gt;= 5ns
+}
+</code></pre></details>
+<h2>操作と確認</h2>
+<p>再検証で 25 − 21 − 5 = −1 ns になれば意図した違反です。次に 19ns へ戻して +1 ns になることを確認します。WebMCP 非対応なら下の原稿を手動で編集し、同じ計算を試せます。</p>
+<div class="scroll"><table><thead>
+<tr><th>DATA</th><th>要求</th><th>期待する判定</th></tr></thead><tbody>
+<tr><td>15 ns</td><td>5 ns</td><td>PROVED +5 ns</td></tr>
+<tr><td>21 ns</td><td>5 ns</td><td>FAIL −1 ns</td></tr>
+<tr><td>19 ns</td><td>5 ns</td><td>PROVED +1 ns</td></tr></tbody></table></div>
+<aside><strong>設計に使う前に</strong>
+<p>AI が要求値を緩めて合格に変えたら、その提案は却下します。ローカル HTML でも AI 側が設計情報を外部に送る場合があります。公開作例で試し、終了時は WebMCP を無効にしてください。</p></aside>
+</main>
+<footer><a href="./">← 記事一覧</a><a href="timing-diagram.html">タイミングチャートの作り方とセットアップ時間の計算 →</a></footer></body></html>

@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="ja"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>I²C のデータセットアップ時間と余裕ゼロの読み方 | Timing-prove</title>
+<meta name="description" content="SDA と SCL の立ち上がりに幅がある場合、受信端の tSU_DAT をどの組み合わせで確認するかを計算します。">
+<link rel="canonical" href="https://hakura040.github.io/Timing-prove/learn/ja/i2c-data-setup.html">
+<link rel="alternate" hreflang="ja" href="https://hakura040.github.io/Timing-prove/learn/ja/i2c-data-setup.html">
+<link rel="alternate" hreflang="en" href="https://hakura040.github.io/Timing-prove/learn/en/i2c-data-setup.html">
+<meta property="og:title" content="I²C のデータセットアップ時間と余裕ゼロの読み方">
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://hakura040.github.io/Timing-prove/learn/ja/i2c-data-setup.html">
+<meta property="og:description" content="SDA と SCL の立ち上がりに幅がある場合、受信端の tSU_DAT をどの組み合わせで確認するかを計算します。">
+<meta property="og:image" content="https://hakura040.github.io/Timing-prove/demo/preview.jpg">
+<link rel="icon" href="../../assets/mark.svg">
+<link rel="stylesheet" href="../style.css">
+</head><body>
+<header><nav><a class="logo" href="../../?lang=ja"><img src="../../assets/mark.svg" alt="" width="29" height="29">Timing-prove</a>
+<a href="./">技術解説</a><a href="../en/i2c-data-setup.html" hreflang="en" lang="en">English</a></nav></header>
+<main><span class="tag">03 / 10</span>
+<h1>I²C のデータセットアップ時間と余裕ゼロの読み方</h1><p class="lead">SDA と SCL の立ち上がりに幅がある場合、受信端の tSU_DAT をどの組み合わせで確認するかを計算します。</p>
+<div class="actions"><a class="primary" href="../../?lang=ja&amp;sample=i2c#play">Playground で試す</a><a download href="../../examples/i2c.tpp">原稿を保存 .tpp</a></div>
+<h2>作例の読み方</h2>
+<p>このビットでは SDA が 1100〜1400 ns、SCL が 1500〜1550 ns に H になります。データが最後に確定し、クロックが最初に届く組み合わせを探します。どちらの時刻も受信端での値とします。</p>
+<figure><div tabindex="0"><img src="../figures/i2c.svg" alt="I²C のデータセットアップ時間と余裕ゼロの読み方"></div><figcaption>i2c.tpp · 初期波形。狭い画面では横にスクロールできます。</figcaption></figure>
+<pre><code>check &quot;tSU_DAT&quot; : (SCL.rising - SDA.rising) &gt;= 100ns</code></pre>
+<p>最短は 1500 − 1400 = 100 ns。要求も 100 ns なので余裕は 0 ns です。両方の上限を使うと 1550 − 1400 = 150 ns となり、50 ns の余裕があるように見えてしまいます。</p>
+<details><summary>原稿全体</summary>
+<pre><code>chart &quot;I2C Fast-mode data setup at receiver&quot; {
+  scale { region bit : 0ns..2500ns width 820px }
+  signal SCL {
+    0ns : H
+    100ns : L
+    [1500ns..1550ns] : H
+    2250ns : L
+  }
+  signal SDA {
+    0ns : L
+    [1100ns..1400ns] : H
+  }
+  check &quot;tSU_DAT&quot; : (SCL.rising - SDA.rising) &gt;= 100ns
+}
+</code></pre></details>
+<h2>操作と確認</h2>
+<p>まず検査行の 100ns を 101ns に変更します。次に要求を 100ns に戻し、SDA の上限を 1400ns から 1390ns に変更して再検証します。要求を固定したまま入力の改善効果を比較できます。</p>
+<div class="scroll"><table><thead>
+<tr><th>SDA 最遅</th><th>要求</th><th>余裕</th></tr></thead><tbody>
+<tr><td>1400 ns</td><td>100 ns</td><td>0 ns</td></tr>
+<tr><td>1400 ns</td><td>101 ns</td><td>−1 ns</td></tr>
+<tr><td>1390 ns</td><td>100 ns</td><td>+10 ns</td></tr></tbody></table></div>
+<aside><strong>設計に使う前に</strong>
+<p>オープンドレインの立ち上がりはプルアップ抵抗とバス容量で変わります。実際のしきい値を通過する時刻を使い、立ち上がり時間や他のビットも別に確認します。</p></aside>
+</main>
+<footer><a href="./">← 記事一覧</a><a href="sar-adc-spi.html">SAR ADC の変換完了から SPI 読出しまでの余裕 →</a></footer></body></html>

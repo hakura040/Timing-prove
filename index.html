@@ -23,7 +23,7 @@
 <body>
 <header><nav class="wrap">
 <a class="logo" href="#top"><img width="34" height="34" src="assets/mark.svg" alt="">Timing-prove</a>
-<a href="#play">Playground</a><a href="#guide" data-en="Guide">使い方</a>
+<a href="#play">Playground</a><a href="#guide" data-en="Guide">使い方</a><a href="learn/ja/" data-learn data-en="Tutorials">技術解説</a>
 <button id="lang" lang="en">English</button>
 <a class="btn ink" href="download/Timing-prove.html" download><span data-en="Download">ダウンロード</span> ↓</a>
 </nav></header>
@@ -61,7 +61,7 @@
 <h2 data-en="Edit a timing chart">波形を編集して検証</h2>
 <p data-en="Try changing 15ns to 21ns under DATA, then run the check. The example below is independent of the slider.">DATA の 15ns を 21ns に変えて検証してみましょう。上のスライダーとは独立して操作できます。</p>
 <div class="row tools">
-<label for="sample" data-en="Example">サンプル</label><select id="sample"><option value="setup">Setup</option><option value="i2c">I²C</option><option value="adc">SAR ADC</option><option value="pmic-reset">PMIC / Reset</option><option value="power-enable">Power enable</option></select>
+<label for="sample" data-en="Example">サンプル</label><select id="sample"><option value="setup">Setup</option><option value="i2c">I²C</option><option value="adc">SAR ADC</option><option value="pmic-reset">PMIC / Reset</option><option value="power-enable">Power enable</option><option value="hold">Hold</option><option value="voltage">Rail voltage</option><option value="01-start">FPGA startup</option></select>
 <button id="reset" data-en="Reset">初期化</button>
 <button id="run" class="btn blue"><span>▶</span> <span data-en="Verify">検証する</span></button>
 </div>
@@ -85,6 +85,7 @@
 <a class="btn" href="demo/02-fixed.tpp" download data-en="After · .tpp ↓">修正後 · .tpp ↓</a></div>
 </section>
 <section class="wrap" id="guide">
+<div class="row"><a class="btn blue" data-learn href="learn/ja/" data-en="Explore all 10 tutorials →">技術解説を読む（全10本）→</a></div>
 <div class="row links"><a class="btn" href="docs/guide.ja.md">日本語ガイド</a><a class="btn" href="docs/guide.en.md">English guide</a></div>
 <div class="kicker">02　/　GUIDE</div><h2 data-en="From waveform to evidence">波形の読み方と検証の手順</h2>
 <div class="steps">

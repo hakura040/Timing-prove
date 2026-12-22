@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Check voltage differences throughout a power ramp | Timing-prove</title>
+<meta name="description" content="Two rails settle 1.5 V apart, yet their difference can exceed 2.625 V during startup. Test the entire ramp by moving one start time.">
+<link rel="canonical" href="https://hakura040.github.io/Timing-prove/learn/en/rail-voltage-difference.html">
+<link rel="alternate" hreflang="ja" href="https://hakura040.github.io/Timing-prove/learn/ja/rail-voltage-difference.html">
+<link rel="alternate" hreflang="en" href="https://hakura040.github.io/Timing-prove/learn/en/rail-voltage-difference.html">
+<meta property="og:title" content="Check voltage differences throughout a power ramp">
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://hakura040.github.io/Timing-prove/learn/en/rail-voltage-difference.html">
+<meta property="og:description" content="Two rails settle 1.5 V apart, yet their difference can exceed 2.625 V during startup. Test the entire ramp by moving one start time.">
+<meta property="og:image" content="https://hakura040.github.io/Timing-prove/demo/preview.jpg">
+<link rel="icon" href="../../assets/mark.svg">
+<link rel="stylesheet" href="../style.css">
+</head><body>
+<header><nav><a class="logo" href="../../?lang=en"><img src="../../assets/mark.svg" alt="" width="29" height="29">Timing-prove</a>
+<a href="./">Tutorials</a><a href="../ja/rail-voltage-difference.html" hreflang="ja" lang="ja">日本語</a></nav></header>
+<main><span class="tag">08 / 10</span>
+<h1>Check voltage differences throughout a power ramp</h1><p class="lead">Two rails settle 1.5 V apart, yet their difference can exceed 2.625 V during startup. Test the entire ramp by moving one start time.</p>
+<div class="actions"><a class="primary" href="../../?lang=en&amp;sample=voltage#play">Try in Playground</a><a download href="../../examples/voltage.tpp">Download .tpp</a></div>
+<h2>Read the example</h2>
+<p>VCCAUX rises from 0 to 1.8 V between 1 and 3 ms. VCCO rises from 0 to 3.3 V between 2 and 3 ms. The subtraction is directional. A limit on absolute difference would require checking the reverse direction too.</p>
+<figure><div tabindex="0"><img src="../figures/voltage.svg" alt="Check voltage differences throughout a power ramp"></div><figcaption>voltage.tpp · Initial waveform. Scroll horizontally on small screens.</figcaption></figure>
+<pre><code>check &quot;Rail delta&quot; : always (VCCO - VCCAUX &lt;= 2.625V)</code></pre>
+<p>With fixed linear ramps the difference is linear within each segment. Split time at every start and end point of either ramp. A segment reaches its maximum at an endpoint. The original difference is −0.9 V at 2 ms and +1.5 V at 3 ms.</p>
+<details><summary>Complete source</summary>
+<pre><code>chart &quot;Rail difference during startup&quot; {
+  scale { region boot : 0ms..6ms width 800px }
+  rail VCCAUX {
+    0ms : 0V
+    1ms : ramp(0V -&gt; 1.8V, duration=2ms)
+  }
+  rail VCCO {
+    0ms : 0V
+    2ms : ramp(0V -&gt; 3.3V, duration=1ms)
+  }
+  check &quot;Rail delta&quot; : always (VCCO - VCCAUX &lt;= 2.625V)
+}
+</code></pre></details>
+<h2>Try it</h2>
+<p>Move only the VCCO ramp start from 2ms to 0ms. At 1 ms VCCO has reached 3.3 V and VCCAUX is still at zero. The final difference is unchanged, but the transient exceeds the limit by 0.675 V.</p>
+<div class="scroll"><table><thead>
+<tr><th>VCCO start</th><th>Peak difference</th><th>Result</th></tr></thead><tbody>
+<tr><td>2 ms</td><td>1.5 V</td><td>PROVED</td></tr>
+<tr><td>0 ms</td><td>3.3 V</td><td>FAIL</td></tr></tbody></table></div>
+<aside><strong>Before applying this to a board</strong>
+<p>The 2.625 V limit is an example requirement. Curvature, ringing or uncertain ramp ordering can invalidate this fixed-breakpoint calculation. Treat an UNKNOWN result as unresolved.</p></aside>
+</main>
+<footer><a href="./">← All tutorials</a><a href="kicad-power-tree.html">Trace power, ground and reset paths in KiCad designs →</a></footer></body></html>

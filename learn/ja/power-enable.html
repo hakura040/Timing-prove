@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="ja"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>電源イネーブルの AND・OR 条件と遅延公差 | Timing-prove</title>
+<meta name="description" content="2つの起動条件と ±10% のタイマーを組み合わせたとき、電圧が 2.7 V に達する前に EN が立つケースを探します。">
+<link rel="canonical" href="https://hakura040.github.io/Timing-prove/learn/ja/power-enable.html">
+<link rel="alternate" hreflang="ja" href="https://hakura040.github.io/Timing-prove/learn/ja/power-enable.html">
+<link rel="alternate" hreflang="en" href="https://hakura040.github.io/Timing-prove/learn/en/power-enable.html">
+<meta property="og:title" content="電源イネーブルの AND・OR 条件と遅延公差">
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://hakura040.github.io/Timing-prove/learn/ja/power-enable.html">
+<meta property="og:description" content="2つの起動条件と ±10% のタイマーを組み合わせたとき、電圧が 2.7 V に達する前に EN が立つケースを探します。">
+<meta property="og:image" content="https://hakura040.github.io/Timing-prove/demo/preview.jpg">
+<link rel="icon" href="../../assets/mark.svg">
+<link rel="stylesheet" href="../style.css">
+</head><body>
+<header><nav><a class="logo" href="../../?lang=ja"><img src="../../assets/mark.svg" alt="" width="29" height="29">Timing-prove</a>
+<a href="./">技術解説</a><a href="../en/power-enable.html" hreflang="en" lang="en">English</a></nav></header>
+<main><span class="tag">06 / 10</span>
+<h1>電源イネーブルの AND・OR 条件と遅延公差</h1><p class="lead">2つの起動条件と ±10% のタイマーを組み合わせたとき、電圧が 2.7 V に達する前に EN が立つケースを探します。</p>
+<div class="actions"><a class="primary" href="../../?lang=ja&amp;sample=power-enable#play">Playground で試す</a><a download href="../../examples/power-enable.tpp">原稿を保存 .tpp</a></div>
+<h2>作例の読み方</h2>
+<p>A は 1〜3 ms、B は 2〜4 ms に立ち上がります。all は両イベントがそろうまで待ち、any は先着したイベントで動きます。今回は各信号が一度だけ立ち上がり、そのまま H を維持します。</p>
+<figure><div tabindex="0"><img src="../figures/power-enable.svg" alt="電源イネーブルの AND・OR 条件と遅延公差"></div><figcaption>power-enable.tpp · 初期波形。狭い画面では横にスクロールできます。</figcaption></figure>
+<pre><code>after all(A.rising, B.rising) + wait_time : H</code></pre>
+<p>0.5 ms に無次元の [0.9..1.1] を掛けると最短遅延は 0.45 ms。電源は 2.7 ms で 3 V に達する直線なので 2.7 V 通過は 2.43 ms です。all では最早 2.45 ms となり、手計算で 20 µs の差があります。</p>
+<details><summary>原稿全体</summary>
+<pre><code>chart &quot;Power enable&quot; {
+  param trim = 0.5ms
+  param tolerance = [0.9..1.1]
+  param wait_time = trim * tolerance
+  scale { region start : 0ms..6ms width 800px }
+  signal A {
+    0ms : L
+    [1ms..3ms] : H
+  }
+  signal B {
+    0ms : L
+    [2ms..4ms] : H
+  }
+  signal EN {
+    0ms : L
+    after all(A.rising, B.rising) + wait_time : H
+  }
+  rail V (0V..3V) {
+    0ms : 0V
+    0ms : ramp(0V -&gt; 3V, duration=2.7ms)
+  }
+  check &quot;Guard&quot; : while (V &lt; 2.7V) assert (EN == L)
+}
+</code></pre></details>
+<h2>操作と確認</h2>
+<p>all を any に変更し、Guard を再検証します。次に all に戻し、trim を 0.45ms に変更します。起動論理が同じでも最短遅延が短くなれば違反します。</p>
+<div class="scroll"><table><thead>
+<tr><th>条件</th><th>最早 EN</th><th>Guard</th></tr></thead><tbody>
+<tr><td>all · 0.5 ms</td><td>2.45 ms</td><td>PROVED</td></tr>
+<tr><td>any · 0.5 ms</td><td>1.45 ms</td><td>FAIL</td></tr>
+<tr><td>all · 0.45 ms</td><td>2.405 ms</td><td>FAIL</td></tr></tbody></table></div>
+<aside><strong>設計に使う前に</strong>
+<p>Guard は低電圧の間 EN が L であることを調べます。20 µs は手計算値です。入力が再び L に戻る回路では、イベントの到着と論理レベルの同時成立を区別してください。</p></aside>
+</main>
+<footer><a href="./">← 記事一覧</a><a href="fpga-power-sequencing.html">FPGA の電源シーケンス図を作る実例 →</a></footer></body></html>
