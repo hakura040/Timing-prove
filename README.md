@@ -1,26 +1,36 @@
-# Timing-prove
+# Timing-prove — FPGA timing diagrams and power sequencing
 
 **[▶ Playground を今すぐ試す](https://hakura040.github.io/Timing-prove/#play)**　·　**[▶ Try Playground in English](https://hakura040.github.io/Timing-prove/?lang=en#play)**
 
-ダウンロード不要でブラウザから直接使えます。 / Open in your browser. No download required.
+ブラウザでタイミングチャートや FPGA の電源シーケンス図を作成し、リセット解除やセットアップ・ホールド時間の余裕を検証できます。ダウンロードは不要です。
+
+Draw timing diagrams in your browser and check FPGA power sequencing, reset timing, and setup and hold margins. No download required.
 
 [デモ動画 / Watch demo · 57s](https://hakura040.github.io/Timing-prove/#demo) · [フルエディタ / Full editor](https://hakura040.github.io/Timing-prove/download/Timing-prove.html) · [オフライン版 / Offline](#offline)
 
 **Documentation**　[日本語ガイド](docs/guide.ja.md) · [English guide](docs/guide.en.md) · [MIT](LICENSE)
 
-Timing-prove はデジタル信号や電源の波形を描き、指定した制約の成否と余裕を確認するツールです。原稿は UTF-8 の **.tpp** ファイルです。
+## タイミング検証を試す / Check a timing diagram
 
 **最初の検証**　Setup の DATA を `15ns` から `21ns` に変更し、「検証する」を押すと、余裕が −1 ns になり FAIL と表示されます。
 
-Timing-prove draws digital and power waveforms, checks constraints and reports timing margins. Designs are UTF-8 **.tpp** files.
-
 **First check** — In Setup, change DATA from `15ns` to `21ns` and select **Verify**. The result changes to FAIL with a margin of −1 ns.
+
+原稿は UTF-8 の **.tpp** ファイルです。遅延を範囲で指定すると、SMT ソルバーなどを使ってモデル上の最悪条件を検査できます。PROVED の対象は記述した条件に限られます。
+
+Save your timing chart as a UTF-8 **.tpp** file. Specify delay ranges for SMT-assisted worst-case timing analysis. PROVED applies only to the modeled conditions.
 
 ## FPGA demo · 電源投入を検証
 
 TI TPS65400、TPS3808G33、AMD Artix-7 XC7A35T を想定した設計例です。フルエディタで[修正前](demo/01-start.tpp)を開き、START を 10 ms から 14 ms にドラッグして[修正後](demo/02-fixed.tpp)と比べてください。時刻は教材用の仮定です。
 
 Watch the four-rail startup demo with Japanese captions. Moving START from 10 ms to 14 ms resolves two violations in this example model. Timing values are illustrative.
+
+## WebMCP で AI と波形を編集 / Edit waveforms with WebMCP
+
+対応ブラウザで[フルエディタ](https://hakura040.github.io/Timing-prove/download/Timing-prove.html)を開き、WebMCP を有効にすると、対応する AI にタイミングチャートの変更を依頼できます。変更案はプレビューで確認してから適用します。
+
+In a supported browser, enable WebMCP in the full editor. Ask a compatible AI assistant to change the timing diagram, then review the proposed replacement before applying it.
 
 ## 目的別の入口 / Where to start
 

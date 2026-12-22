@@ -17,7 +17,7 @@ function language(lang){
   for(const el of document.querySelectorAll('[data-en]')) label(el,el.dataset.ja??el.textContent,el.dataset.en);
   $('lang').textContent=japanese()?'English':'日本語';
   $('lang').lang=japanese()?'en':'ja';
-  document.title='Timing-prove · '+(japanese()?'タイミング検証':'Timing verification');
+  document.title='Timing-prove · '+(japanese()?'タイミングチャート作成・FPGA 電源シーケンス検証':'Timing diagram editor for FPGA power sequencing');
 }
 language(new URLSearchParams(location.search).get('lang')==='en'?'en':'ja');
 $('lang').onclick=()=>language(japanese()?'en':'ja');
