@@ -116,3 +116,12 @@ node download/timing-prove.cjs review examples/setup.tpp -o review.html
 ```
 
 PROVED applies to the model and conditions stated. SAMPLED covers tested points. UNKNOWN means the evidence is insufficient. Agreement with simulation or measurements does not certify hardware.
+
+## 8. Edit waveforms
+
+Open the [waveform editor](https://hakura040.github.io/Timing-prove/download/Timing-prove.html) in Formal mode. To transfer a Playground example, save the .tpp file and open it in the editor.
+
+1. Select the Chart tab if present, then **Add waveform**. Choose Signal, Bus, Clock, Power ramp or Pulse.
+2. For a power ramp, set both voltages, start time and duration. An optional threshold between the two voltages creates an OK crossing. Set period and duty cycle for clocks, or initial level and width for pulses.
+3. Select Arrow or Measure and pick two points. Blue handles follow events when you edit the waveform. Other points keep their times. Check Free height or hold Shift to set the vertical position within a row. Dimensions are annotations. Add a check to verify a requirement.
+4. Hold Ctrl or ⌘ and scroll over the chart to zoom. On touchscreens, drag a handle horizontally, review the proposed change and apply it. Start scrolling away from handles. Tap ↶ to undo.

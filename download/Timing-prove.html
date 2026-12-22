@@ -1219,8 +1219,15 @@ See docs/dsl-reference.md for syntax and diagnostics. Use setup_pair(DQ.stable(1
     tr.clickable:hover { background: var(--panel-alt); cursor: pointer; }
     .line-link { color: var(--accent); text-decoration: underline; cursor: pointer; font-family: ui-monospace, monospace; }
     .tcl-handle { fill: rgba(37, 99, 235, 0.20); stroke: #2563eb; stroke-width: 1.5; stroke-opacity: 0.65; cursor: ew-resize; }
+    body.selecting-anchor #svg-host svg { cursor:crosshair; }
     .clock-anchor { visibility:hidden; }
     body.selecting-anchor .clock-anchor { visibility:visible; cursor:crosshair; }
+    .tcl-handle { touch-action:none; }
+    @media (pointer:coarse) {
+      .tcl-handle {r:9px}
+      .canvas-bar button, #height-choice { min-height:36px; }
+      #svg-host {user-select:none;-webkit-user-select:none}
+    }
     .tcl-handle:hover, .tcl-handle.active { fill: rgba(37, 99, 235, 0.55); stroke-opacity: 1; stroke-width: 2; }
     .tcl-handle.selected { fill: #fbbf24; stroke: #92400e; stroke-width: 2; stroke-opacity: 1; }
     .tcl-handle.anchor { stroke: var(--accent); stroke-width: 3; }
@@ -1247,7 +1254,10 @@ See docs/dsl-reference.md for syntax and diagnostics. Use setup_pair(DQ.stable(1
     #new-track::backdrop { background:rgba(15,23,42,.45); }
     #new-track h3 { margin:0 0 15px; }
     #new-track label:not([hidden]) { display:flex; align-items:center; justify-content:space-between; gap:8px; margin:10px 0; }
-    #new-track input, #new-track select { width:55%; }
+    #new-track input, #new-track select { width:55%; min-width:0; }
+    #new-track { width:min(400px,90vw); max-height:90vh; overflow:auto; }
+    #new-track label[hidden] { display:none; }
+    #track-error { color:var(--fail); overflow-wrap:anywhere; }
     #intent-dialog { width:min(810px,93vw); max-height:90vh; overflow:auto; padding:18px; border:1px solid var(--border); border-radius:12px; background:var(--panel); color:var(--fg); line-height:1.5; }
     #intent-dialog::backdrop { background:#0f172a77; }
     #intent-dialog .fields { display:flex; flex-wrap:wrap; gap:8px; margin:10px 0; }
@@ -1415,6 +1425,8 @@ See docs/dsl-reference.md for syntax and diagnostics. Use setup_pair(DQ.stable(1
     #prop-error { color:var(--fg);font-weight:bold; }
     #prop-footer button { margin-right:6px; }
     #track-error { color:var(--fg); font-weight:bold; }
+    #chart-history {display:none}
+    @media(max-width:899px){body[data-pane="chart"] #chart-history {display:flex;gap:3px}}
     .canvas-bar { display: flex; align-items: center; gap: 5px; padding: 4px 10px; background: var(--panel-alt); border-bottom: 1px solid var(--border); font-size: 11px; flex-shrink: 0; min-width: 0; overflow-x: auto; }
     table { width: 100%; border-collapse: collapse; margin-top: 2px; }
     th, td { text-align: left; padding: 4px 7px; border-bottom: 1px solid var(--border); }
@@ -1547,7 +1559,7 @@ See docs/dsl-reference.md for syntax and diagnostics. Use setup_pair(DQ.stable(1
     <div class="spacer"></div>
     <button id="btn-zoom-out" title="Zoom Out">-</button>
     <button id="btn-zoom-reset" title="Reset to 100%">100%</button>
-    <button id="btn-zoom-in" title="Zoom In">+</button>
+    <button id="btn-zoom-in" title="Zoom In (Ctrl/⌘ + wheel)">+</button>
     <button id="btn-zoom-fit" title="Fit Chart to Window Width">Fit</button>
     <button id="btn-import" data-testid="btn-import" aria-label="Open chart" title="Import DSL, VCD, CSV or SVG (Ctrl+O)">Open</button>
     <button id="btn-save" data-testid="btn-save" aria-label="Save .tpp" title="Download source (Ctrl+S)">Save .tpp</button>
@@ -1647,15 +1659,17 @@ See docs/dsl-reference.md for syntax and diagnostics. Use setup_pair(DQ.stable(1
     <div class="v-resizer" id="v-resizer" title="Drag to resize editor width"></div>
     <section class="right" id="right-pane">
       <div class="canvas-bar">
+        <span id="chart-history"><button id="chart-undo" aria-label="Undo" disabled>↶</button><button id="chart-redo" aria-label="Redo" disabled>↷</button></span>
         <button class="tab-btn active" data-ctool="SelectDrag" data-testid="ctool-SelectDrag" aria-label="Drag Edge" title="Drag blue event handles left/right to edit timing live">Drag Edge</button>
-        <button class="tab-btn" data-ctool="AddMeasure" data-testid="ctool-AddMeasure" aria-label="Measure" title="Click 2 event handles to add a dimension measure">＋ Measure (2-Click)</button>
-        <button class="tab-btn" data-ctool="AddArrow" data-testid="ctool-AddArrow" aria-label="Arrow" title="Click 2 event handles to add a causal trigger arrow">＋ Arrow (2-Click)</button>
+        <button class="tab-btn" data-ctool="AddMeasure" data-testid="ctool-AddMeasure" aria-label="Measure" title="Measure between two points or handles">＋ Measure (2-Click)</button>
+        <button class="tab-btn" data-ctool="AddArrow" data-testid="ctool-AddArrow" aria-label="Arrow" title="Draw an arrow between points or handles">＋ Arrow (2-Click)</button>
+        <label id="height-choice" hidden><input type="checkbox" id="free-height"> Free height</label>
         <span id="canvas-hint" style="color:var(--muted);margin-left:6px;">Drag handles on waveforms to edit timing live</span>
         <div class="spacer"></div>
         <span id="cursor-readout" class="pill" style="font-family:ui-monospace,monospace;">Cursor: -</span>
       </div>
       <div id="edge-bar" class="canvas-bar" hidden>
-        <button id="add-track">＋ Signal / Bus</button>
+        <button id="add-track">＋ Add waveform</button>
         <span id="edge-selection">No selection</span>
         <input id="edge-time" aria-label="First edge time" size="10" placeholder="12.5ns" title="Enter the first edge time or a signed shift such as +1ms or -2ns">
         <button id="edge-move" class="primary">Preview move</button>
@@ -2033,12 +2047,18 @@ See docs/dsl-reference.md for syntax and diagnostics. Use setup_pair(DQ.stable(1
     <dialog id="new-track">
       <form id="track-form">
         <h3>Add waveform</h3>
-        <label>Type <select id="track-kind"><option value="signal">Signal</option><option value="bus">Bus</option></select></label>
+        <label>Type <select id="track-kind"><option value="signal">Signal</option><option value="bus">Bus</option><option value="clock">Clock</option><option value="rail">Power ramp</option><option value="pulse">Pulse</option></select></label>
         <label>Name <input id="track-name" required autofocus placeholder="DATA"></label>
         <label>Initial level <select id="track-initial"><option>L</option><option>H</option></select></label>
         <label hidden>Width (bits) <input id="track-width" value="8" inputmode="numeric"></label>
         <label>Group <select id="track-group"></select></label>
-        <label>First edge <input id="track-time" required value="10ns"></label>
+        <label>Start time <input id="track-time" required value="10ns"></label>
+        <label hidden>Clock period <input id="track-period" value="10ns"></label>
+        <label hidden>Duty (%) <input id="track-duty" value="50" inputmode="decimal"></label>
+        <label hidden>Start voltage (V) <input id="track-fromV" value="0"></label>
+        <label hidden>End voltage (V) <input id="track-toV" value="3.3"></label>
+        <label hidden>Threshold OK (V) <input id="track-threshold" placeholder="optional"></label>
+        <label hidden>Ramp / pulse width <input id="track-duration" value="5ns"></label>
         <label hidden>Value after Z <input id="track-value" value="0x00"></label>
         <p id="track-error" role="alert"></p>
         <button id="track-cancel" type="button">Cancel</button>
@@ -24150,7 +24170,7 @@ const labels={
   'Language':'言語', 'Loading…':'読込中…', 'Checking…':'検証中…','✓ Valid DSL':'✓ DSL 正常','Reference errors':'参照エラー',
   'More tools':'その他のツール','DSL mode':'DSL モード',Formal:'詳細（Formal）',Grid:'グリッド（Grid）',Custom:'カスタム',
   'Load Template':'テンプレートを開く','Chart and UI Theme':'波形と画面のテーマ','Chart & UI Theme':'波形と画面のテーマ',
-  Modern:'モダン',Classic:'クラシック',Dark:'ダーク','Zoom Out':'縮小','Zoom In':'拡大','Reset to 100%':'100%に戻す',
+  Modern:'モダン',Classic:'クラシック',Dark:'ダーク','Zoom Out':'縮小','Free height':'高さを自由に指定','Zoom In (Ctrl/⌘ + wheel)':'拡大（Ctrl/⌘ + ホイール）','Zoom In':'拡大','Reset to 100%':'100%に戻す',
   'Fit Chart to Window Width':'波形を画面幅に合わせる',Fit:'全体表示',Open:'開く','Open chart':'原稿を開く','Use a .tpp timing file.':'.tpp 形式の原稿を指定してください。','Save .tpp':'.tpp 保存',
   'Import DSL, VCD, CSV or SVG (Ctrl+O)':'DSL、VCD、CSV、SVG を読み込む (Ctrl+O)','Download source (Ctrl+S)':'原稿を保存 (Ctrl+S)',
   'Copy PNG':'PNG コピー','Copy 2x Hi-DPI PNG to clipboard for Word / Excel / PowerPoint':'高解像度の2倍PNGをクリップボードにコピー',
@@ -24183,13 +24203,21 @@ const labels={
   'Drag Edge':'エッジ移動','＋ Measure (2-Click)':'＋ 寸法 (2点)','＋ Arrow (2-Click)':'＋ 矢印 (2点)',Measure:'寸法',Arrow:'矢印',
   'Drag handles on waveforms to edit timing live':'波形上のハンドルをドラッグして編集',
   'Drag blue event handles left/right to edit timing live':'青いハンドルを左右にドラッグして編集',
-  'Click 2 event handles to add a dimension measure':'2点をクリックして寸法を追加',
-  'Click 2 event handles to add a causal trigger arrow':'2点をクリックして因果関係の矢印を追加',
+  'Measure between two points or handles':'任意の2点または丸をクリックして寸法を追加',
+  'Draw an arrow between points or handles':'任意の2点または丸をクリックして矢印を追加',
   'Grid quick-sketch mode (edit text on the left)':'グリッドモード（左のテキストを編集）',
-  'Release to preview timing changes':'離してタイミング変更を確認','Click 1st event handle to start a Measure':'寸法の始点をクリック',
-  'Click 1st event handle to start a Causal Arrow':'矢印の始点をクリック',
+  'Release to preview timing changes':'離してタイミング変更を確認','Measure: click a waveform or handle · Shift for free height':'寸法：波形上の任意点か丸をクリック · Shift で高さを指定',
+  'Arrow: click a waveform or handle · Shift for free height':'矢印：波形上の任意点か丸をクリック · Shift で高さを指定',
   'Shift+click or Select linked · Enter +1ms to shift · Drag to preview':'Shift＋クリックまたは連動選択 · +1ms で移動 · ドラッグで確認',
-  '＋ Signal / Bus':'＋ 信号・バス','No selection':'未選択','Preview move':'移動を確認','Select linked':'連動選択',Properties:'プロパティ',
+  '＋ Add waveform':'＋ 波形を追加','Power ramp':'電源ランプ','Pulse':'パルス','Clock':'クロック',
+  'Start time':'開始時刻','Clock period':'クロック周期','Duty (%)':'デューティ (%)',
+  'Start voltage (V)':'開始電圧 (V)','End voltage (V)':'終了電圧 (V)','Threshold OK (V)':'しきい値 OK (V)',
+  'Ramp / pulse width':'ランプ時間・パルス幅','optional':'任意',
+  'Use a positive pulse width.':'パルス幅を正の時間で指定してください。',
+  'Enter a positive period and a duty cycle between 0 and 100%.':'周期は正の時間、デューティは0%より大きく100%未満で指定してください。',
+  'Use two different nonnegative voltages and a positive ramp time.':'異なる0 V以上の電圧と正のランプ時間を指定してください。',
+  'The threshold must be between the two voltages.':'しきい値は開始電圧と終了電圧の間で指定してください。',
+  'Place the end inside a visible time region.':'終了時刻が表示範囲内に収まるように指定してください。','No selection':'未選択','Preview move':'移動を確認','Select linked':'連動選択',Properties:'プロパティ',
   'Align to first':'先頭に揃える','Duplicate tracks':'波形を複製',Clear:'解除','Clear selection (Esc)':'選択解除 (Esc)',
   'Match all selected edges to the first':'選択したエッジを最初のエッジに揃える','Copy each selected waveform once':'選択波形を1つずつ複製',
   'Select one edge to inspect its properties':'エッジを1つ選んでプロパティを表示',
@@ -24486,7 +24514,7 @@ function translate(text) {
     .replace(/^UNSAT certificate checked within: (.*)\. Valid only for the stated bounds and conditions\.$/,'指定した範囲・条件の中で UNSAT 証明を検証済み（範囲: $1）。範囲外の値は対象外です。')
     .replace(/^UNSAT certificate checked for this check\.$/,'この検査の UNSAT 証明を検証済み。')
     .replace(/^Line (\d+):(\d+)$/,'$1行 $2列').replace(/^Fix: /,'対処: ')
-    .replace(/^1st: (.*) — click 2nd event handle \(Esc to cancel\)$/,'始点: $1 — 終点をクリック（Escで中止）')
+    .replace(/^1st: (.*) — click the end point \(Esc to cancel\)$/,'始点: $1 — 終点をクリック（Escで中止）')
     .replace(/^(\d+) selected · Affected tracks · /,'$1件選択 · 影響する波形 · ')
     .replace(/^(\d+) linked edges added$/,'連動するエッジを$1件追加しました')
     .replace(/^Import failed: /,'読込エラー: ').replace(/^IO failed: /,'入出力エラー: ')
@@ -24797,7 +24825,7 @@ const features=[
   ['ac-format','AC table format','AC 規格表の形式','CSV HTML Markdown'],
   ['ac-export','AC Characteristics','AC 規格表','ac-spec worst actual CSV HTML Markdown 最悪条件'],
   ['btn-md','Save DRC in Markdown','DRC結果をMarkdownで保存','MD'],
-  ['add-track','Add signal or bus','信号・バスを追加','waveform 波形','chart'],
+  ['add-track','Add waveform','波形を追加','signal bus clock rail power ramp pulse 信号 バス クロック 電源 ランプ パルス','chart'],
   ['edge-properties','Properties · select an edge first','プロパティ · 先にエッジを選択','polarity 極性','chart'],
   ['[data-ctool="AddMeasure"]','Measure between two events','2点間の寸法を測定','カーソル','chart'],
   ['[data-ctool="AddArrow"]','Draw causal arrow','因果関係の矢印を追加','trigger','chart']
@@ -29502,6 +29530,8 @@ function appendMeasureToDsl(source, fromRef, toRef, label, deltaNs) {
   let n=1;
   while (ids.has('m_'+n)) n++;
   const id='m_'+n;
+  // A GUI-created dimension must follow subsequent edits to either endpoint.
+  if(label==='')return insertBeforeChartEnd(source, 'measure '+id+' from '+fromRef+' to '+toRef);
   const defaultLabel = Number.isFinite(deltaNs)
     ? `${formatTimeNs(Math.abs(deltaNs))} (${fromRef} -> ${toRef})`
     : `${fromRef} -> ${toRef}`;
@@ -29557,15 +29587,15 @@ const digital = t => t.kind === 'signal' || t.kind === 'bus';
 function addTrack(lines, request, names, groups=[]) {
   const {kind,name,value} = request;
   const bus = kind === 'bus';
-  requireEdit(bus || kind === 'signal','Choose signal or bus.');
+  requireEdit(['signal','bus','clock','rail','pulse'].includes(kind),'Choose a waveform type.');
   requireEdit(typeof name==='string' && /^[~\/]?[A-Za-z_]\w*$/.test(name || '') && !names.has(name), 'Choose a unique track name.');
   const width = Number(request.width);
   if (bus) requireEdit(Number.isInteger(width) && width>=1 && width<=1024,'Bus width must be 1–1024.');
   const ns = time(request.time);
-  requireEdit(ns>0,'First transition must be after 0ns.');
+  requireEdit(ns>0 || kind==='rail' || kind==='clock','First transition must be after 0ns.');
   const init = bus ? 'Z' : request.initial;
   if (bus) requireEdit(typeof value==='string' && value.trim() && !/["\r\n]/.test(value),'Enter a bus value without quotes or newlines.');
-  else requireEdit(['L','H'].includes(init),'Choose an initial level.');
+  else if(kind==='signal'||kind==='pulse') requireEdit(['L','H'].includes(init),'Choose an initial level.');
   const next = bus ? '"'+value+'"' : init==='L'?'H':'L';
   const id = bus ? name+'['+(width-1)+':0]' : name;
   const target=request.groupLine?groups.find(g=>g.line===Number(request.groupLine)):null;
@@ -29573,8 +29603,33 @@ function addTrack(lines, request, names, groups=[]) {
   const end = target?target.endLine-1:lines.findLastIndex(line=>/^\s*}\s*(?:\/\/.*)?$/.test(line));
   requireEdit(end>=0 && lines.some(l=>/^\s*chart\s+"/.test(l)), 'A chart block is required.');
   const indent=lines[end].match(/^\s*/)[0]+'  ';
-  lines.splice(end,0,indent+kind+' '+id+(bus?'':' (digital)')+' {',indent+'  0ns : '+init,
-    indent+'  at '+literal(ns)+' : '+next,indent+'}');
+  const decimal = v=>typeof v==='string' && /^(?:\d+(?:\.\d+)?|\.\d+)$/.test(v) && Number.isFinite(+v);
+  const at=literal(ns);
+  if(kind==='clock'){
+    const period=time(request.period), duty=String(request.duty??'').replace(/%$/,'');
+    requireEdit(period>0 && decimal(duty) && +duty>0 && +duty<100,'Enter a positive period and a duty cycle between 0 and 100%.');
+    lines.splice(end,0,indent+'clock '+id+' (period='+literal(period)+', phase='+at+', duty='+duty+'%)');
+    return [id];
+  }
+  const body=[];
+  if(kind==='rail'){
+    const voltage=v=>String(v??'').replace(/V$/,'');
+    const a=voltage(request.fromV), b=voltage(request.toV), th=voltage(request.threshold);
+    const duration=time(request.duration);
+    requireEdit(decimal(a)&&decimal(b)&&+a!==+b&&duration>0,'Use two different nonnegative voltages and a positive ramp time.');
+    requireEdit(!th || (decimal(th)&&+th>Math.min(+a,+b)&&+th<Math.max(+a,+b)),'The threshold must be between the two voltages.');
+    body.push('rail '+id+' (0V..'+(+a>+b?a:b)+'V) {','  0ns : '+a+'V',
+      '  at '+at+' : ramp('+a+'V -> '+b+'V, duration='+literal(duration)+')');
+    if(th)body.push('  threshold OK = '+th+'V');
+  }else{
+    body.push((bus?'bus ':'signal ')+id+(bus?'':' (digital)')+' {','  0ns : '+init,'  at '+at+' : '+next);
+    if(kind==='pulse'){
+      const duration=time(request.duration);
+      requireEdit(duration>0,'Use a positive pulse width.');
+      body.push('  at '+literal((Math.round(ns*1e6)+Math.round(duration*1e6))/1e6)+' : '+init);
+    }
+  }
+  lines.splice(end,0,...body.concat('}').map(line=>indent+line));
   return [id];
 }
 
@@ -29703,6 +29758,10 @@ function editWaveform(source,request,parameters) {
     let created=[], goals=new Map();
     if (request.action==='add') {
       created=addTrack(lines,request,names,solved.ir.groupBlocks);
+      if(request.kind==='pulse'||request.kind==='rail'){
+        const last=(Math.round(time(request.time)*1e6)+Math.round(time(request.duration)*1e6))/1e6;
+        requireEdit(visible(last),'Place the end inside a visible time region.');
+      }
       requireEdit(visible(time(request.time)),'Place the edge inside a visible time region.');
     }
     else if (request.action==='duplicate' && request.trackLine!==undefined) {
@@ -33324,11 +33383,21 @@ function solveTimingIr(ir) {
     }
   }
 
+  // Drawing-only points never enter the solver event namespace or timing checks.
+  function annotationPoint(ref) {
+    const m=/^point\(([^,]+),([^,()]+)(?:,(\d+(?:\.\d+)?)%)?\)$/.exec(ref);
+    if(!m)return lookupEvent(ref);
+    const typ=parseTimeToNs(m[1]),trackId=m[2].trim(),height=m[3]===undefined?null:Number(m[3]);
+    if(!resolvedTrackMap.has(trackId)||!Number.isFinite(typ)||typ<0||height>100||
+       (ir.scale.regions.length&&!ir.scale.regions.some(r=>typ>=r.startNs&&typ<=r.endNs)))return null;
+    return {name:ref,trackId,typ,min:typ,max:typ,spans:{},annotation:true,height};
+  }
+
   // Resolve measures
   const resolvedMeasures = [];
   for (const m of ir.measures || []) {
-    const a = lookupEvent(m.from);
-    const b = lookupEvent(m.to);
+    const a = annotationPoint(m.from);
+    const b = annotationPoint(m.to);
     if (!a || !b) {
       const missing = !a ? m.from : m.to;
       if (ambiguous(missing)) continue;
@@ -33356,8 +33425,8 @@ function solveTimingIr(ir) {
   for(const {inputs,target,ref,line} of joins.values()) for(const fromEvent of inputs)
     resolvedArrows.push({from:fromEvent.name,to:target.name,fromEvent,toEvent:target,line,label:ref});
   for (const ar of ir.arrows || []) {
-    const a = lookupEvent(ar.from);
-    const b = lookupEvent(ar.to);
+    const a = annotationPoint(ar.from);
+    const b = annotationPoint(ar.to);
     if (!a || !b) {
       const missing = !a ? ar.from : ar.to;
       if (ambiguous(missing)) continue;
@@ -37262,6 +37331,21 @@ function renderTimingSvg(solved, drc, options = {}) {
   const rulerY = topHeader + phaseLaneH + breakLaneH + rulerH;
 
   // Compute Y layout for tracks with generous vertical breathing room
+  // Stack distinct captions in the gap above the destination. A join shares one caption.
+  const arrows=solved.resolvedArrows||[],captionRows=new Map(),railPoints=new Map();
+  const captionKey=a=>JSON.stringify([a.toEvent.sym||a.toEvent.name,a.label]);
+  for(const a of arrows){
+    if(a.label){
+      const id=a.toEvent.trackId, rows=captionRows.get(id)||new Map(), key=captionKey(a);
+      if(!rows.has(key))rows.set(key,rows.size);
+      captionRows.set(id,rows);
+      totalWidth=Math.max(totalWidth,Math.ceil(leftPad+estimateTextWidth(a.label,12)+48));
+    }
+    for(const e of [a.fromEvent,a.toEvent]){
+      if(!railPoints.has(e.trackId))railPoints.set(e.trackId,new Set());
+      railPoints.get(e.trackId).add(e.typ);
+    }
+  }
   let curY = rulerY + 14;
   const trackLayouts = [];
   let lastGroup = null;
@@ -37273,6 +37357,7 @@ function renderTimingSvg(solved, drc, options = {}) {
     }
     const h = t.kind === 'rail' ? 74 : t.kind === 'bus' ? 34 : 30;
     const gap = t.kind === 'rail' ? 22 : 18;
+    curY+=(captionRows.get(t.id)?.size||0)*21;
     trackLayouts.push({ isGroupHeader: false, track: t, y: curY, height: h });
     curY += h + gap;
   }
@@ -37295,7 +37380,7 @@ function renderTimingSvg(solved, drc, options = {}) {
     if(!label){
       const {min,max}=differenceRange(m.toEvent,m.fromEvent);
       const typical=m.toEvent.typ-m.fromEvent.typ;
-      label=m.id+' · '+(min===max ? formatTimeNs(min) :
+      label=(m.fromEvent.annotation||m.toEvent.annotation?'Δt · ':'')+m.id+' · '+(min===max ? formatTimeNs(min) :
         'min/typ/max '+[min,typical,max].map(n=>formatTimeNs(n)).join(' / '));
     }
     // Include both arrowheads and a conservative label box in each occupied span.
@@ -37308,7 +37393,7 @@ function renderTimingSvg(solved, drc, options = {}) {
     }
     const start=Math.min(left-10,center-width/2),end=Math.max(right+10,center+width/2);
     totalWidth=Math.max(totalWidth,Math.ceil(end+12));
-    return {id:m.id,x1,x2,label,width,center,start,end};
+    return {id:m.id,x1,x2,label,width,center,start,end,from:m.fromEvent,to:m.toEvent};
   }).sort((a,b)=>a.start-b.start||a.end-b.end);
   const rowEnds=[];
   for(const d of dimensions){
@@ -37578,6 +37663,7 @@ function renderTimingSvg(solved, drc, options = {}) {
     const y1 = item.y + item.height;
     const yMid = (y0 + y1) / 2;
     trackLayoutMap.set(t.id, { y0, y1, yMid, track: t });
+    if(options.interactive)out.push(`  <g data-wave-row="${escXml(t.id)}" data-top="${y0}" data-bottom="${y1}"/>`);
     const baseName = t.id.replace(/\[[^\]]*\]$/, '');
     if (baseName !== t.id) trackLayoutMap.set(baseName, { y0, y1, yMid, track: t });
 
@@ -37621,7 +37707,7 @@ function renderTimingSvg(solved, drc, options = {}) {
     }
 
     if (t.kind === 'rail') {
-      renderRailTrack(out, t, y0, y1, mapper, theme, fit);
+      renderRailTrack(out, t, y0, y1, mapper, theme, fit,railPoints.get(t.id));
     } else if (t.kind === 'bus') {
       renderBusTrack(out, t, y0, y1, mapper, theme, ir.mode);
     } else {
@@ -37655,38 +37741,72 @@ function renderTimingSvg(solved, drc, options = {}) {
     );
   }
 
-  // Inter-waveform causal trigger arrows (curved Bezier arrows directly connecting edges)
-  const printedLabels=new Set();
-  for (const ar of solved.resolvedArrows || []) {
-    const fromL = trackLayoutMap.get(ar.fromEvent.trackId);
-    const toL = trackLayoutMap.get(ar.toEvent.trackId);
-    if (!fromL || !toL) continue;
-    const x1 = mapper.timeToX(ar.fromEvent.typ);
-    const y1 = fromL.yMid;
-    const x2 = mapper.timeToX(ar.toEvent.typ);
-    const y2 = toL.yMid;
-    const col = print?theme.fg:ar.color || theme.threshold;
-    const cx1 = x1 + Math.max(18, (x2 - x1) * 0.45);
-    const cx2 = x2 - Math.max(18, (x2 - x1) * 0.45);
-    out.push(`  <circle cx="${x1.toFixed(1)}" cy="${y1.toFixed(1)}" r="2.8" fill="${col}"/>`);
-    out.push(
-      `  <path d="M${x1.toFixed(1)},${y1.toFixed(1)} C${cx1.toFixed(1)},${y1.toFixed(1)} ${cx2.toFixed(1)},${y2.toFixed(1)} ${x2.toFixed(1)},${y2.toFixed(1)}" fill="none" stroke="${col}" stroke-width="1.5" stroke-dasharray="4,2" marker-end="url(#tcl-causal-arrow)"/>`
-    );
-    if (ar.label) {
-      const key=JSON.stringify([ar.toEvent.sym,ar.toEvent.trackId,y2,ar.label]);
-      if(printedLabels.has(key)) continue;
-      printedLabels.add(key);
-      const tw = Math.ceil(estimateTextWidth(ar.label, fit?12:10) + 14);
-      const mx = Math.max(leftPad+tw/2+24,Math.min(totalWidth-tw/2-6,(x1+x2)/2));
-      const my = /^(all|any)\(/.test(ar.label)?toL.y0-9:(y1+y2)/2;
-      out.push(
-        `  <rect x="${(mx - tw / 2).toFixed(1)}" y="${(my - 8).toFixed(1)}" width="${tw}" height="15" rx="4" fill="${theme.bg}" fill-opacity="0.95" stroke="${col}" stroke-width="0.8"/>`
-      );
-      out.push(
-        `  <text x="${mx.toFixed(1)}" y="${(my + 3).toFixed(1)}" text-anchor="middle" font-size="${fit?12:9.5}" font-weight="700" fill="${col}">${escXml(ar.label)}</text>`
-      );
+  // Use the waveform ordinate at the selected time. Keep the real event time
+  // even when the visual slew of a digital transition occupies several pixels.
+  function endpoint(ev){
+    const l=trackLayoutMap.get(ev.trackId);
+    if(!l)return null;
+    const {track:t,y0,y1,yMid}=l, x=mapper.timeToX(ev.typ);
+    if(ev.annotation&&ev.height!=null)return {x,y:y0+(y1-y0)*ev.height/100};
+    if(t.kind==='rail'){
+      const low=t.vMin??0, high=t.vMax??3.6;
+      const v=evalRailVoltageAt(t,ev.typ,'typ');
+      return {x,y:y1-(Math.min(high,Math.max(low,v))-low)/(high-low||1)*(y1-y0)};
     }
+    const events=l.events??=visibleEvents(t,mapper);
+    const at=e=>(e.drive||e).typ;
+    const i=events.findLastIndex(e=>at(e)<=ev.typ);
+    if(i<0)return {x,y:yMid};
+    const e=events[i], x0=mapper.timeToX(at(e)),x1=events[i+1]?mapper.timeToX(at(events[i+1])):mapper.totalX;
+    if(t.kind==='bus'){
+      const bevel=Math.min(5,(x1-x0)/3);
+      const ratio=bevel>0?Math.min(1,(x-x0)/bevel,(x1-x)/bevel):0;
+      return {x,y:e.state==='Z'?yMid:yMid-Math.max(0,ratio)*(yMid-y0-2)};
+    }
+    const level=v=>v==='H'?y0+2:v==='Z'?yMid:y1-2;
+    const y=level(e.level);
+    if(!i||e.carry||events[i-1].level==='X'||e.level==='X')return {x,y};
+    const before=level(events[i-1].level);
+    if(e.rcTauNs&&e.level==='H'){
+      const w=Math.min(x1,mapper.timeToX(at(e)+3.5*e.rcTauNs))-x0;
+      const u=w>0?(Math.sqrt(1+8*Math.min(1,(x-x0)/w))-1)/2:1;
+      return {x,y:y+(before-y)*(1-u)**2};
+    }
+    const w=Math.min(4,x1-x0);
+    if(!ev.annotation&&before!==y)return {x:x0+w/2,y:(before+y)/2};
+    return {x,y:w>0?before+(y-before)*Math.min(1,(x-x0)/w):y};
   }
+  const printedLabels=new Set(),captions=[],routes=new Map();
+  const palette=[theme.threshold,theme.measure,theme.railStroke,theme.clock];
+  const arrowMarkers=new Map();
+  for(const [index,ar] of arrows.entries()){
+    const a=endpoint(ar.fromEvent),b=endpoint(ar.toEvent);
+    if(!a||!b)continue;
+    const {x:x1,y:y1}=a,{x:x2,y:y2}=b;
+    const col=print?theme.fg:ar.color||palette[index%palette.length];
+    if(!arrowMarkers.has(col)){
+      const id='tp-head-'+arrowMarkers.size;
+      arrowMarkers.set(col,id);
+      out.push(`<defs><marker id="${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 1L9 5L0 9Z" fill="${col}"/></marker></defs>`);
+    }
+    const slot=Math.round((x1+x2)/24), route=routes.get(slot)||0;
+    routes.set(slot,route+1);
+    const side=x2<x1?-1:1,offset=(route%2?-1:1)*Math.ceil(route/2)*13;
+    const bend=side*Math.max(18,Math.abs(x2-x1)*0.4);
+    const lift=ar.fromEvent.trackId===ar.toEvent.trackId?-24-Math.abs(offset):0;
+    const d=`M${x1.toFixed(1)},${y1.toFixed(1)} C${(x1+bend+offset).toFixed(1)},${(y1+lift).toFixed(1)} ${(x2-bend+offset).toFixed(1)},${(y2+lift).toFixed(1)} ${x2.toFixed(1)},${y2.toFixed(1)}`;
+    out.push(`<g data-arrow="${ar.line}" fill="none" pointer-events="none"><title>${escXml(ar.from+' → '+ar.to)}</title><path d="${d}" stroke="${theme.bg}" stroke-width="4" opacity=".8"/><path d="${d}" stroke="${col}" stroke-width="1.7" stroke-dasharray="5 2" marker-end="url(#${arrowMarkers.get(col)})"/><circle cx="${x1.toFixed(1)}" cy="${y1.toFixed(1)}" r="3" fill="${col}"/></g>`);
+    if(!ar.label)continue;
+    const l=trackLayoutMap.get(ar.toEvent.trackId),key=captionKey(ar);
+    const rows=captionRows.get(ar.toEvent.trackId);
+    if(printedLabels.has(rows.get(key)+'/'+l.y0))continue;
+    printedLabels.add(rows.get(key)+'/'+l.y0);
+    const w=Math.ceil(estimateTextWidth(ar.label,12)+16);
+    const left=Math.max(leftPad,Math.min(totalWidth-w-6,(x1+x2-w)/2));
+    const top=l.y0-21*(rows.get(key)+1);
+    captions.push(`<g data-arrow-label="${ar.line}" pointer-events="none"><rect x="${left}" y="${top}" width="${w}" height="18" rx="4" fill="${theme.bg}" stroke="${col}"/><text x="${left+w/2}" y="${top+13}" font-size="11" text-anchor="middle" fill="${theme.fg}">${escXml(ar.label)}</text></g>`);
+  }
+  out.push(...captions);
 
   // Callout notes anchored cleanly above track edges
   for (const nt of solved.resolvedNotes || []) {
@@ -37718,10 +37838,10 @@ function renderTimingSvg(solved, drc, options = {}) {
 
     // Subtle vertical extension lines from ruler down to the dimension row
     out.push(
-      `  <line x1="${xA.toFixed(1)}" y1="${rulerY}" x2="${xA.toFixed(1)}" y2="${(y + 5).toFixed(1)}" stroke="${color}" stroke-width="0.85" stroke-dasharray="2,3" stroke-opacity="0.55"/>`
+      `  <line x1="${xA.toFixed(1)}" y1="${placement?endpoint(placement.from)?.y??rulerY:rulerY}" x2="${xA.toFixed(1)}" y2="${(y + 5).toFixed(1)}" stroke="${color}" stroke-width="0.85" stroke-dasharray="2,3" stroke-opacity="0.55"/>`
     );
     out.push(
-      `  <line x1="${xB.toFixed(1)}" y1="${rulerY}" x2="${xB.toFixed(1)}" y2="${(y + 5).toFixed(1)}" stroke="${color}" stroke-width="0.85" stroke-dasharray="2,3" stroke-opacity="0.55"/>`
+      `  <line x1="${xB.toFixed(1)}" y1="${placement?endpoint(placement.to)?.y??rulerY:rulerY}" x2="${xB.toFixed(1)}" y2="${(y + 5).toFixed(1)}" stroke="${color}" stroke-width="0.85" stroke-dasharray="2,3" stroke-opacity="0.55"/>`
     );
 
     // Arrow line
@@ -37861,7 +37981,7 @@ function renderTimingSvg(solved, drc, options = {}) {
   return out.join('\n');
 }
 
-function renderRailTrack(out, track, y0, y1, mapper, theme, fit) {
+function renderRailTrack(out, track, y0, y1, mapper, theme, fit,points) {
   const vMin = track.vMin ?? 0;
   const vMax = track.vMax ?? 3.6;
   const vToY = (v) => {
@@ -37913,7 +38033,7 @@ function renderRailTrack(out, track, y0, y1, mapper, theme, fit) {
     const ptsTyp = [[]];
     const ptsMin = [];
     const ptsMax = [];
-    const times = new Set();
+    const times = new Set(points);
     const span = reg.endNs - reg.startNs;
     for (let i = 0; i <= samples; i++) times.add(reg.startNs + span * i / samples);
     for (const seg of track.resolvedSegments || []) {
@@ -49297,9 +49417,16 @@ function readBoard(files,{strict=false,locate=false}={}){
     if(!roots.length)throw Error('Missing top-level sheets');
   }else if(roots.length>1){
     const stem=n=>n.replace(/^.*\//,'').replace(/\.[^.]*$/,'');
+    // #222 A project file without top_level_sheets (KiCad 9 and older) has one root: <project>.kicad_sch.
+    const pro=sources.find(s=>s.kind==='kicad_pro');
+    const fromProject=pro&&roots.filter(f=>stem(f.name)===stem(pro.name));
+    if(fromProject?.length===1){
+      for(const f of roots)if(f!==fromProject[0])scoped('Unused schematic '+f.name+' (not under '+fromProject[0].name+' of '+pro.name+')',[]);
+      roots=fromProject;
+    }
     const boards=new Set(parsed.filter(f=>f.kind==='kicad_pcb').map(f=>stem(f.name)));
     const named=roots.filter(f=>boards.has(stem(f.name)));
-    if(named.length===1){
+    if(roots.length>1&&named.length===1){
       for(const f of roots)if(f!==named[0])warnings.push('Possible additional top sheet '+f.name+' — select .kicad_pro');
       roots=named;
     }
@@ -57355,6 +57482,12 @@ function progressLine({done,limit,param,value,replay}) {
 }
 function circuitEnvelope(spec,files=[]){
   const data=TCL.circuitReview(spec,files);
+  // #224 Input validation that stopped before any analysis is an input error, not a model UNKNOWN.
+  const stopped=data.joint?(!data.joint.cells&&data.joint.reason&&['joint','docs/phase39.md']):
+    data.receiver?(!data.receiver.cases.length&&data.receiver.reason&&['receiver','docs/phase40.md']):null;
+  if(stopped)return {exitCode:2,envelope:buildEnvelope('circuit',false,'INPUT_ERROR',stopped[0].toUpperCase()+'_INPUT',
+    [{code:data[stopped[0]].reason,meaning:'Invalid '+stopped[0]+' input: '+data[stopped[0]].reason+' / '+stopped[0]+' の入力が不正です: '+data[stopped[0]].reason}],
+    {...data,status:'INPUT_ERROR'},'Fix '+stopped[0]+' per '+stopped[1]+' and retry. / '+stopped[1]+' に沿って入力を直してください。')};
   if(data.receiver)return {exitCode:1,envelope:buildEnvelope('circuit',false,data.status,
     'RECEIVER_'+data.status,[],data,'Reduced SPICE model only. Hardware UNKNOWN. / 簡略モデルのみ。実機は未評価です。')};
   if(data.joint)return {exitCode:1,envelope:buildEnvelope('circuit',false,data.status,
@@ -62108,8 +62241,8 @@ if (typeof process !== 'undefined' && process.versions && process.versions.node 
   }
 
   function syncUndoButtons() {
-    btnUndo.disabled = !edits.v.allowed;
-    btnRedo.disabled = !canRedo();
+    document.getElementById("chart-undo").disabled = btnUndo.disabled = !edits.v.allowed;
+    document.getElementById("chart-redo").disabled = btnRedo.disabled = !canRedo();
   }
 
   function doUndo() {
@@ -62136,6 +62269,8 @@ if (typeof process !== 'undefined' && process.versions && process.versions.node 
     runPipeline('EDIT');
   }
 
+  document.getElementById('chart-undo').onclick=doUndo;
+  document.getElementById('chart-redo').onclick=doRedo;
   btnUndo.addEventListener('click', doUndo);
   btnRedo.addEventListener('click', doRedo);
 
@@ -62150,6 +62285,19 @@ if (typeof process !== 'undefined' && process.versions && process.versions.node 
     svgHost.style.marginBottom = (svgHost.offsetHeight * shrink).toFixed(1) + 'px';
     btnZoomReset.textContent = Math.round(zoom * 100) + '%';
   }
+
+  // Keep the same waveform time under the pointer. Plain wheel scrolls tall charts.
+  previewWrap.addEventListener('wheel', e=>{
+    if(!e.ctrlKey&&!e.metaKey||!e.deltaY||!svgHost.querySelector('svg'))return;
+    e.preventDefault();
+    if(dragCtx)return;
+    const before=svgHost.getBoundingClientRect();
+    const delta=e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?previewWrap.clientHeight:1);
+    setZoom(zoom*Math.exp(-Math.max(-250,Math.min(250,delta))*0.002));
+    const after=svgHost.getBoundingClientRect();
+    previewWrap.scrollBy(after.left-e.clientX+(e.clientX-before.left)*after.width/before.width,
+      after.top-e.clientY+(e.clientY-before.top)*after.height/before.height);
+  },{passive:false});
 
   function fitZoomToPreview(initial=false) {
     const svgEl = svgHost.querySelector('svg');
@@ -62340,7 +62488,7 @@ if (typeof process !== 'undefined' && process.versions && process.versions.node 
     if (!lastAnalysis?.ok || lastManualValue!==editor.value || cvFsm.state!=='Ready') return;
     const result = TCL.editWaveform(editor.value,{lines:[...selection],...request});
     if (!result.ok) {
-      if (trackDialog.open) byId('track-error').textContent = result.message;
+      if (trackDialog.open) byId('track-error').textContent = document.documentElement.lang==='ja'?window.__TCL_RUNTIME__.translate(result.message):result.message;
       else showIoNotice(result.message,true);
       return;
     }
@@ -62427,10 +62575,12 @@ if (typeof process !== 'undefined' && process.versions && process.versions.node 
   byId('edge-align').onclick = () => reviewMove({action:'align',lines:[...selection]});
   byId('edge-copy').onclick = () => applyEdit({action:'duplicate'});
   byId('track-kind').onchange = () => {
-    const bus = byId('track-kind').value==='bus';
-    byId('track-width').parentElement.hidden = !bus;
-    byId('track-value').parentElement.hidden = !bus;
-    byId('track-initial').parentElement.hidden = bus;
+    const kind=byId('track-kind').value;
+    const fields={width:['bus'],value:['bus'],initial:['signal','pulse'],period:['clock'],duty:['clock'],
+      fromV:['rail'],toV:['rail'],threshold:['rail'],duration:['rail','pulse']};
+    for(const [key,kinds] of Object.entries(fields)) byId('track-'+key).parentElement.hidden=!kinds.includes(kind);
+    byId('track-name').placeholder=({signal:'DATA',bus:'ADDR',clock:'CLK',rail:'VDD',pulse:'RESET'})[kind];
+    byId('track-error').textContent='';
   };
   byId('add-track').onclick = () => {
     byId('track-error').textContent = '';
@@ -62441,6 +62591,12 @@ if (typeof process !== 'undefined' && process.versions && process.versions.node 
     const pretty=scale?Number((ns/scale).toPrecision(15))+unit:'';
     byId('track-time').value=pretty && !pretty.includes('e') && window.__TCL_RUNTIME__.parseTimeToNs(pretty)===ns
       ?pretty:window.__TCL_RUNTIME__.exactTimeText(ns);
+    const span=region.endNs-region.startNs;
+    for(const [key,divisor] of [['period',5],['duration',10]]){
+      const amount=Math.max(1,Math.round(span*1e6/divisor))/1e6;
+      byId('track-'+key).value=window.__TCL_RUNTIME__.exactTimeText(amount);
+    }
+    byId('track-kind').onchange();
     const groups=lastAnalysis.ir.groupBlocks||[];
     byId('track-group').replaceChildren(new Option(document.documentElement.lang==='ja'?'既定':'Default',''),
       ...groups.map(g=>new Option(g.name+' · L'+g.line,String(g.line))));
@@ -62451,7 +62607,7 @@ if (typeof process !== 'undefined' && process.versions && process.versions.node 
   byId('track-form').onsubmit = e => {
     e.preventDefault();
     const request = {action:'add',groupLine:byId('track-group').value};
-    for (const key of ['kind','name','time','value','width','initial']) request[key]=byId('track-'+key).value.trim();
+    for (const key of ['kind','name','time','value','width','initial','period','duty','duration','fromV','toV','threshold']) request[key]=byId('track-'+key).value.trim();
     applyEdit(request);
   };
 
@@ -62586,6 +62742,10 @@ if (typeof process !== 'undefined' && process.versions && process.versions.node 
       b.setAttribute('aria-pressed',String(b.classList.contains('active')));
     });
     document.body.classList.toggle('selecting-anchor', cvFsm.v.tool !== CanvasTool.SelectDrag);
+    if(cvFsm.state!=='AwaitingSecondAnchor'){
+      svgHost.querySelector('[data-picked-point]')?.remove();
+      if(cvFsm.state!=='DraggingEdge')svgHost.querySelectorAll('.tcl-handle.active').forEach(h=>h.classList.remove('active'));
+    }
     const isGrid = fsm.v.mode === 'Grid';
     byId('edge-bar').hidden = Boolean(lastAnalysis?.scenarios) || isGrid || !lastAnalysis?.ok || stale || cvFsm.v.tool!==CanvasTool.SelectDrag;
     document.querySelectorAll('[data-ctool]').forEach((b) => {
@@ -62593,11 +62753,13 @@ if (typeof process !== 'undefined' && process.versions && process.versions.node 
       b.classList.toggle('active', !isGrid && b.getAttribute('data-ctool') === cvFsm.v.tool);
       b.setAttribute('aria-pressed',String(b.classList.contains('active')));
     });
+    byId('height-choice').hidden=isGrid||cvFsm.v.tool===CanvasTool.SelectDrag;
+    if(byId('height-choice').hidden)byId('free-height').checked=false;
     if (isGrid) canvasHint.textContent = 'Grid quick-sketch mode (edit text on the left)';
     else if (cvFsm.state === 'DraggingEdge') canvasHint.textContent = 'Release to preview timing changes';
-    else if (cvFsm.state === 'AwaitingSecondAnchor') canvasHint.textContent = '1st: ' + (firstAnchorRef || '') + ' — click 2nd event handle (Esc to cancel)';
-    else if (cvFsm.v.tool === CanvasTool.AddMeasure) canvasHint.textContent = 'Click 1st event handle to start a Measure';
-    else if (cvFsm.v.tool === CanvasTool.AddArrow) canvasHint.textContent = 'Click 1st event handle to start a Causal Arrow';
+    else if (cvFsm.state === 'AwaitingSecondAnchor') canvasHint.textContent = '1st: ' + (firstAnchorRef || '') + ' — click the end point (Esc to cancel)';
+    else if (cvFsm.v.tool === CanvasTool.AddMeasure) canvasHint.textContent = 'Measure: click a waveform or handle · Shift for free height';
+    else if (cvFsm.v.tool === CanvasTool.AddArrow) canvasHint.textContent = 'Arrow: click a waveform or handle · Shift for free height';
     else canvasHint.textContent = 'Shift+click or Select linked · Enter +1ms to shift · Drag to preview';
   }
 
@@ -62818,7 +62980,8 @@ if (typeof process !== 'undefined' && process.versions && process.versions.node 
     const ghostBg = svgEl.querySelector('#tcl-ghost-bg');
     const ghostText = svgEl.querySelector('#tcl-ghost-text');
 
-    svgEl.addEventListener('mousemove', (e) => {
+    svgEl.addEventListener('pointermove', (e) => {
+      if(!e.isPrimary || (dragCtx && dragCtx.pointerId!==e.pointerId))return;
       const pos = svgClientXToTimeNs(svgEl, e.clientX);
       if (pos.inBreak) {
         cursorReadout.textContent = 'Cursor: // break';
@@ -62856,16 +63019,45 @@ if (typeof process !== 'undefined' && process.versions && process.versions.node 
       if (crosshair) crosshair.setAttribute('visibility', 'hidden');
     });
 
-    svgEl.addEventListener('mousedown', (e) => {
-        const h = e.target.closest('.tcl-handle');
-        if (!h) return;
-        if (e.button!==0) return;
+    svgEl.addEventListener('touchstart',e=>{
+      if(cvFsm.v.tool===CanvasTool.SelectDrag&&e.target.closest('.tcl-handle')&&e.cancelable)e.preventDefault();
+    },{passive:false});
+    // Native scrolling cancels a touch before pointerup. Do not add a point during a pan.
+    svgEl.addEventListener('pointerdown', e=>{
+      if(e.pointerType!=='touch'||cvFsm.v.tool===CanvasTool.SelectDrag)pick(e);
+    });
+    svgEl.addEventListener('pointerup', e=>{
+      if(e.pointerType==='touch'&&cvFsm.v.tool!==CanvasTool.SelectDrag)pick(e);
+    });
+    function pick(e) {
+        if(!e.isPrimary||dragCtx)return;
+        if(e.button!==0||!verifier.current||lastManualValue!==editor.value)return;
+        const selecting=cvFsm.v.tool!==CanvasTool.SelectDrag;
+        const freeHeight=e.shiftKey||byId('free-height').checked;
+        const h=selecting&&freeHeight?null:e.target.closest('.tcl-handle');
+        let evRef=h?.getAttribute('data-ev-ref'),evTimeNs=Number(h?.getAttribute('data-time-ns'));
+        const pos=svgClientXToTimeNs(svgEl,e.clientX);
+        const rect=svgEl.getBoundingClientRect();
+        const y=(e.clientY-rect.top)*svgEl.viewBox.baseVal.height/rect.height;
+        if(!h){
+          if(!selecting||pos.tNs===null||pos.inBreak)return;
+          const rows=[...svgEl.querySelectorAll('[data-wave-row]')].map(el=>({
+            id:el.dataset.waveRow,top:Number(el.dataset.top),bottom:Number(el.dataset.bottom)
+          }));
+          if(!rows.length||y<rows[0].top-8||y>rows.at(-1).bottom+8)return;
+          const distance=r=>Math.max(0,r.top-y,y-r.bottom);
+          const row=rows.reduce((a,b)=>distance(a)<=distance(b)?a:b);
+          const snapped=window.__TCL_RUNTIME__.snapTimeNs(pos.tNs,pos.nsPerPx);
+          const region=JSON.parse(svgEl.dataset.tclRegions).find(r=>pos.tNs>=r.startNs&&pos.tNs<=r.endNs);
+          if(!region)return;
+          evTimeNs=Math.round(Math.max(region.startNs,Math.min(region.endNs,e.altKey?pos.tNs:snapped))*1e6)/1e6;
+          const pct=Math.max(0,Math.min(100,100*(y-row.top)/(row.bottom-row.top)));
+          evRef='point('+window.__TCL_RUNTIME__.exactTimeText(evTimeNs)+','+row.id+(freeHeight?','+pct.toFixed(1)+'%':'')+')';
+        }
         e.preventDefault();
         e.stopPropagation();
-        const evRef = h.getAttribute('data-ev-ref');
-        const evTimeNs = Number(h.getAttribute('data-time-ns'));
-        const lineNo = Number(h.getAttribute('data-line') || 0);
-        const refNsRaw = h.getAttribute('data-ref-ns');
+        const lineNo = Number(h?.getAttribute('data-line') || 0);
+        const refNsRaw = h?.getAttribute('data-ref-ns');
         const refNs = refNsRaw !== null ? Number(refNsRaw) : NaN;
 
         if (cvFsm.v.tool === CanvasTool.SelectDrag) {
@@ -62881,14 +63073,22 @@ if (typeof process !== 'undefined' && process.versions && process.versions.node 
           const r = cvFsm.send_START_DRAG();
           if (!r.ok) return;
           h.classList.add('active');
-          dragCtx = { editable, startX: e.clientX, source: editor.value, handleEl: h, lineNo, refNs, latestTimeNs: evTimeNs };
+          h.setPointerCapture(e.pointerId);
+          dragCtx = { pointerId:e.pointerId, editable, startX: e.clientX, source: editor.value, handleEl: h, lineNo, refNs, latestTimeNs: evTimeNs };
           syncUiFromFsm();
         } else {
           if (cvFsm.state === 'Ready') {
             firstAnchorRef = evRef;
             firstAnchorTimeNs = evTimeNs;
-            h.classList.add('active');
             cvFsm.send_PICK_FIRST_ANCHOR();
+            if(h)h.classList.add('active');
+            else{
+              const pin=document.createElementNS(svgEl.namespaceURI,'line');
+              for(const [key,value] of Object.entries({'data-picked-point':'',x1:pos.svgX,x2:pos.svgX,
+                y1:svgEl.dataset.tclRulerY,y2:svgEl.dataset.tclBottomY,stroke:'#2563eb','stroke-dasharray':'4 3','pointer-events':'none'}))
+                pin.setAttribute(key,value);
+              svgEl.append(pin);
+            }
             syncUiFromFsm();
           } else if (cvFsm.state === 'AwaitingSecondAnchor' && firstAnchorRef && evRef !== firstAnchorRef) {
             const fromRef = firstAnchorRef;
@@ -62900,9 +63100,15 @@ if (typeof process !== 'undefined' && process.versions && process.versions.node 
             cvFsm.send_SET_TOOL(CanvasTool.SelectDrag);
             const prevSrc = editor.value;
             const updated = toolKind === CanvasTool.AddMeasure
-              ? TCL.appendMeasureToDsl(prevSrc, fromRef, toRef, null, deltaNs)
+              ? TCL.appendMeasureToDsl(prevSrc, fromRef, toRef, '', deltaNs)
               : TCL.appendArrowToDsl(prevSrc, fromRef, toRef);
             if (updated.ok) {
+              const candidate=TCL.analyze(updated.source);
+              if(!candidate.ok){
+                syncUiFromFsm();
+                showIoNotice(candidate.diagnostics[0]?.meaning||'Invalid endpoints',true);
+                return;
+              }
               pushUndoSnapshot(prevSrc);
               editor.value = updated.source;
               updateLineNumbers();
@@ -62911,24 +63117,24 @@ if (typeof process !== 'undefined' && process.versions && process.versions.node 
             }
           }
         }
-    });
+    }
   }
 
   let firstAnchorTimeNs = 0;
 
-  window.addEventListener('mouseup', (e) => {
-    if (!dragCtx || cvFsm.state !== 'DraggingEdge' || !verifier.current) return;
+  for(const type of ['pointerup','pointercancel','lostpointercapture','blur'])window.addEventListener(type, (e) => {
+    if (!dragCtx || cvFsm.state !== 'DraggingEdge' || (type!=='blur'&&dragCtx.pointerId!==e.pointerId)) return;
     const ctx = dragCtx;
     dragCtx = null;
     const prevSrc = editor.value;
-    if (ctx.source !== prevSrc || Math.abs(e.clientX - ctx.startX) < 2) {
+    if (type!=='pointerup' || !verifier.current || ctx.source !== prevSrc || Math.abs(e.clientX - ctx.startX) < 2) {
       cvFsm.send_CANCEL_DRAG();
       syncUiFromFsm();
-      if (ctx.source === prevSrc) {
+      if (verifier.current && ctx.source === prevSrc) {
         svgHost.innerHTML = TCL.renderAnalysis(lastAnalysis, prevSrc, {...timingView(),theme:fsm.v.theme, interactive:true,deferTitles:true}).svg;
         attachCanvasInteractions();
         selection.clear();
-        if (ctx.editable) selection.add(ctx.lineNo);
+        if (type==='pointerup'&&ctx.editable) selection.add(ctx.lineNo);
         syncSelection();
       }
       return;

@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none';style-src 'sha256-971pnpoZpNUqwQBKz2Ai6yc2okGlVQorg7bJyPuryZ4=';script-src 'sha256-SC7xgYT0xmxpy15Ow0gaQ26zqdWxv0AeKStI7hHUjJc=' 'sha256-xEOOFWbjg58MGJoXU92rQq4KEdKxsxRd/11fLxniCrQ=' 'sha256-LTyfjdaBS+0GV5m/nXPqoT+UVGmbXF/fZvSqX+H0W/I=';img-src data: blob:;media-src 'self';base-uri 'none';form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none';style-src 'sha256-971pnpoZpNUqwQBKz2Ai6yc2okGlVQorg7bJyPuryZ4=';script-src 'sha256-FKgGkTGZwdxjcDUAKdKyYGu78QPQf2OGMYqDflMa+4k=' 'sha256-xEOOFWbjg58MGJoXU92rQq4KEdKxsxRd/11fLxniCrQ=' 'sha256-LTyfjdaBS+0GV5m/nXPqoT+UVGmbXF/fZvSqX+H0W/I=';img-src data: blob:;media-src 'self';base-uri 'none';form-action 'none'">
 <title>Timing-prove · タイミング検証 / Timing verification</title>
 <link rel="icon" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA0MCA0MCI+PHJlY3Qgd2lkdGg9IjQwIiBoZWlnaHQ9IjQwIiByeD0iMTEiIGZpbGw9IiMzNTM5ZWQiLz48cGF0aCBkPSJNNiAyNmg3VjEzaDEwdjEzaDVsNi0xMSIgc3Ryb2tlPSJ3aGl0ZSIgZmlsbD0ibm9uZSIgc3Ryb2tlLXdpZHRoPSIzLjIiIHN0cm9rZS1saW5lam9pbj0icm91bmQiLz48L3N2Zz4K">
 <style>:root{--blue:#3539ed;--ink:#121930;--muted:#4d5b74;--border:#d9deea;--paper:#f6f8fc;font:16px/1.7 Inter,"Helvetica Neue",Arial,"Hiragino Kaku Gothic ProN","Noto Sans CJK JP",sans-serif;color:var(--ink);scroll-padding-top:22px}
@@ -22270,7 +22270,7 @@ const labels={
   'Language':'言語', 'Loading…':'読込中…', 'Checking…':'検証中…','✓ Valid DSL':'✓ DSL 正常','Reference errors':'参照エラー',
   'More tools':'その他のツール','DSL mode':'DSL モード',Formal:'詳細（Formal）',Grid:'グリッド（Grid）',Custom:'カスタム',
   'Load Template':'テンプレートを開く','Chart and UI Theme':'波形と画面のテーマ','Chart & UI Theme':'波形と画面のテーマ',
-  Modern:'モダン',Classic:'クラシック',Dark:'ダーク','Zoom Out':'縮小','Zoom In':'拡大','Reset to 100%':'100%に戻す',
+  Modern:'モダン',Classic:'クラシック',Dark:'ダーク','Zoom Out':'縮小','Free height':'高さを自由に指定','Zoom In (Ctrl/⌘ + wheel)':'拡大（Ctrl/⌘ + ホイール）','Zoom In':'拡大','Reset to 100%':'100%に戻す',
   'Fit Chart to Window Width':'波形を画面幅に合わせる',Fit:'全体表示',Open:'開く','Open chart':'原稿を開く','Use a .tpp timing file.':'.tpp 形式の原稿を指定してください。','Save .tpp':'.tpp 保存',
   'Import DSL, VCD, CSV or SVG (Ctrl+O)':'DSL、VCD、CSV、SVG を読み込む (Ctrl+O)','Download source (Ctrl+S)':'原稿を保存 (Ctrl+S)',
   'Copy PNG':'PNG コピー','Copy 2x Hi-DPI PNG to clipboard for Word / Excel / PowerPoint':'高解像度の2倍PNGをクリップボードにコピー',
@@ -22303,13 +22303,21 @@ const labels={
   'Drag Edge':'エッジ移動','＋ Measure (2-Click)':'＋ 寸法 (2点)','＋ Arrow (2-Click)':'＋ 矢印 (2点)',Measure:'寸法',Arrow:'矢印',
   'Drag handles on waveforms to edit timing live':'波形上のハンドルをドラッグして編集',
   'Drag blue event handles left/right to edit timing live':'青いハンドルを左右にドラッグして編集',
-  'Click 2 event handles to add a dimension measure':'2点をクリックして寸法を追加',
-  'Click 2 event handles to add a causal trigger arrow':'2点をクリックして因果関係の矢印を追加',
+  'Measure between two points or handles':'任意の2点または丸をクリックして寸法を追加',
+  'Draw an arrow between points or handles':'任意の2点または丸をクリックして矢印を追加',
   'Grid quick-sketch mode (edit text on the left)':'グリッドモード（左のテキストを編集）',
-  'Release to preview timing changes':'離してタイミング変更を確認','Click 1st event handle to start a Measure':'寸法の始点をクリック',
-  'Click 1st event handle to start a Causal Arrow':'矢印の始点をクリック',
+  'Release to preview timing changes':'離してタイミング変更を確認','Measure: click a waveform or handle · Shift for free height':'寸法：波形上の任意点か丸をクリック · Shift で高さを指定',
+  'Arrow: click a waveform or handle · Shift for free height':'矢印：波形上の任意点か丸をクリック · Shift で高さを指定',
   'Shift+click or Select linked · Enter +1ms to shift · Drag to preview':'Shift＋クリックまたは連動選択 · +1ms で移動 · ドラッグで確認',
-  '＋ Signal / Bus':'＋ 信号・バス','No selection':'未選択','Preview move':'移動を確認','Select linked':'連動選択',Properties:'プロパティ',
+  '＋ Add waveform':'＋ 波形を追加','Power ramp':'電源ランプ','Pulse':'パルス','Clock':'クロック',
+  'Start time':'開始時刻','Clock period':'クロック周期','Duty (%)':'デューティ (%)',
+  'Start voltage (V)':'開始電圧 (V)','End voltage (V)':'終了電圧 (V)','Threshold OK (V)':'しきい値 OK (V)',
+  'Ramp / pulse width':'ランプ時間・パルス幅','optional':'任意',
+  'Use a positive pulse width.':'パルス幅を正の時間で指定してください。',
+  'Enter a positive period and a duty cycle between 0 and 100%.':'周期は正の時間、デューティは0%より大きく100%未満で指定してください。',
+  'Use two different nonnegative voltages and a positive ramp time.':'異なる0 V以上の電圧と正のランプ時間を指定してください。',
+  'The threshold must be between the two voltages.':'しきい値は開始電圧と終了電圧の間で指定してください。',
+  'Place the end inside a visible time region.':'終了時刻が表示範囲内に収まるように指定してください。','No selection':'未選択','Preview move':'移動を確認','Select linked':'連動選択',Properties:'プロパティ',
   'Align to first':'先頭に揃える','Duplicate tracks':'波形を複製',Clear:'解除','Clear selection (Esc)':'選択解除 (Esc)',
   'Match all selected edges to the first':'選択したエッジを最初のエッジに揃える','Copy each selected waveform once':'選択波形を1つずつ複製',
   'Select one edge to inspect its properties':'エッジを1つ選んでプロパティを表示',
@@ -22606,7 +22614,7 @@ function translate(text) {
     .replace(/^UNSAT certificate checked within: (.*)\. Valid only for the stated bounds and conditions\.$/,'指定した範囲・条件の中で UNSAT 証明を検証済み（範囲: $1）。範囲外の値は対象外です。')
     .replace(/^UNSAT certificate checked for this check\.$/,'この検査の UNSAT 証明を検証済み。')
     .replace(/^Line (\d+):(\d+)$/,'$1行 $2列').replace(/^Fix: /,'対処: ')
-    .replace(/^1st: (.*) — click 2nd event handle \(Esc to cancel\)$/,'始点: $1 — 終点をクリック（Escで中止）')
+    .replace(/^1st: (.*) — click the end point \(Esc to cancel\)$/,'始点: $1 — 終点をクリック（Escで中止）')
     .replace(/^(\d+) selected · Affected tracks · /,'$1件選択 · 影響する波形 · ')
     .replace(/^(\d+) linked edges added$/,'連動するエッジを$1件追加しました')
     .replace(/^Import failed: /,'読込エラー: ').replace(/^IO failed: /,'入出力エラー: ')
@@ -22917,7 +22925,7 @@ const features=[
   ['ac-format','AC table format','AC 規格表の形式','CSV HTML Markdown'],
   ['ac-export','AC Characteristics','AC 規格表','ac-spec worst actual CSV HTML Markdown 最悪条件'],
   ['btn-md','Save DRC in Markdown','DRC結果をMarkdownで保存','MD'],
-  ['add-track','Add signal or bus','信号・バスを追加','waveform 波形','chart'],
+  ['add-track','Add waveform','波形を追加','signal bus clock rail power ramp pulse 信号 バス クロック 電源 ランプ パルス','chart'],
   ['edge-properties','Properties · select an edge first','プロパティ · 先にエッジを選択','polarity 極性','chart'],
   ['[data-ctool="AddMeasure"]','Measure between two events','2点間の寸法を測定','カーソル','chart'],
   ['[data-ctool="AddArrow"]','Draw causal arrow','因果関係の矢印を追加','trigger','chart']
@@ -27622,6 +27630,8 @@ function appendMeasureToDsl(source, fromRef, toRef, label, deltaNs) {
   let n=1;
   while (ids.has('m_'+n)) n++;
   const id='m_'+n;
+  // A GUI-created dimension must follow subsequent edits to either endpoint.
+  if(label==='')return insertBeforeChartEnd(source, 'measure '+id+' from '+fromRef+' to '+toRef);
   const defaultLabel = Number.isFinite(deltaNs)
     ? `${formatTimeNs(Math.abs(deltaNs))} (${fromRef} -> ${toRef})`
     : `${fromRef} -> ${toRef}`;
@@ -27677,15 +27687,15 @@ const digital = t => t.kind === 'signal' || t.kind === 'bus';
 function addTrack(lines, request, names, groups=[]) {
   const {kind,name,value} = request;
   const bus = kind === 'bus';
-  requireEdit(bus || kind === 'signal','Choose signal or bus.');
+  requireEdit(['signal','bus','clock','rail','pulse'].includes(kind),'Choose a waveform type.');
   requireEdit(typeof name==='string' && /^[~\/]?[A-Za-z_]\w*$/.test(name || '') && !names.has(name), 'Choose a unique track name.');
   const width = Number(request.width);
   if (bus) requireEdit(Number.isInteger(width) && width>=1 && width<=1024,'Bus width must be 1–1024.');
   const ns = time(request.time);
-  requireEdit(ns>0,'First transition must be after 0ns.');
+  requireEdit(ns>0 || kind==='rail' || kind==='clock','First transition must be after 0ns.');
   const init = bus ? 'Z' : request.initial;
   if (bus) requireEdit(typeof value==='string' && value.trim() && !/["\r\n]/.test(value),'Enter a bus value without quotes or newlines.');
-  else requireEdit(['L','H'].includes(init),'Choose an initial level.');
+  else if(kind==='signal'||kind==='pulse') requireEdit(['L','H'].includes(init),'Choose an initial level.');
   const next = bus ? '"'+value+'"' : init==='L'?'H':'L';
   const id = bus ? name+'['+(width-1)+':0]' : name;
   const target=request.groupLine?groups.find(g=>g.line===Number(request.groupLine)):null;
@@ -27693,8 +27703,33 @@ function addTrack(lines, request, names, groups=[]) {
   const end = target?target.endLine-1:lines.findLastIndex(line=>/^\s*}\s*(?:\/\/.*)?$/.test(line));
   requireEdit(end>=0 && lines.some(l=>/^\s*chart\s+"/.test(l)), 'A chart block is required.');
   const indent=lines[end].match(/^\s*/)[0]+'  ';
-  lines.splice(end,0,indent+kind+' '+id+(bus?'':' (digital)')+' {',indent+'  0ns : '+init,
-    indent+'  at '+literal(ns)+' : '+next,indent+'}');
+  const decimal = v=>typeof v==='string' && /^(?:\d+(?:\.\d+)?|\.\d+)$/.test(v) && Number.isFinite(+v);
+  const at=literal(ns);
+  if(kind==='clock'){
+    const period=time(request.period), duty=String(request.duty??'').replace(/%$/,'');
+    requireEdit(period>0 && decimal(duty) && +duty>0 && +duty<100,'Enter a positive period and a duty cycle between 0 and 100%.');
+    lines.splice(end,0,indent+'clock '+id+' (period='+literal(period)+', phase='+at+', duty='+duty+'%)');
+    return [id];
+  }
+  const body=[];
+  if(kind==='rail'){
+    const voltage=v=>String(v??'').replace(/V$/,'');
+    const a=voltage(request.fromV), b=voltage(request.toV), th=voltage(request.threshold);
+    const duration=time(request.duration);
+    requireEdit(decimal(a)&&decimal(b)&&+a!==+b&&duration>0,'Use two different nonnegative voltages and a positive ramp time.');
+    requireEdit(!th || (decimal(th)&&+th>Math.min(+a,+b)&&+th<Math.max(+a,+b)),'The threshold must be between the two voltages.');
+    body.push('rail '+id+' (0V..'+(+a>+b?a:b)+'V) {','  0ns : '+a+'V',
+      '  at '+at+' : ramp('+a+'V -> '+b+'V, duration='+literal(duration)+')');
+    if(th)body.push('  threshold OK = '+th+'V');
+  }else{
+    body.push((bus?'bus ':'signal ')+id+(bus?'':' (digital)')+' {','  0ns : '+init,'  at '+at+' : '+next);
+    if(kind==='pulse'){
+      const duration=time(request.duration);
+      requireEdit(duration>0,'Use a positive pulse width.');
+      body.push('  at '+literal((Math.round(ns*1e6)+Math.round(duration*1e6))/1e6)+' : '+init);
+    }
+  }
+  lines.splice(end,0,...body.concat('}').map(line=>indent+line));
   return [id];
 }
 
@@ -27823,6 +27858,10 @@ function editWaveform(source,request,parameters) {
     let created=[], goals=new Map();
     if (request.action==='add') {
       created=addTrack(lines,request,names,solved.ir.groupBlocks);
+      if(request.kind==='pulse'||request.kind==='rail'){
+        const last=(Math.round(time(request.time)*1e6)+Math.round(time(request.duration)*1e6))/1e6;
+        requireEdit(visible(last),'Place the end inside a visible time region.');
+      }
       requireEdit(visible(time(request.time)),'Place the edge inside a visible time region.');
     }
     else if (request.action==='duplicate' && request.trackLine!==undefined) {
@@ -31444,11 +31483,21 @@ function solveTimingIr(ir) {
     }
   }
 
+  // Drawing-only points never enter the solver event namespace or timing checks.
+  function annotationPoint(ref) {
+    const m=/^point\(([^,]+),([^,()]+)(?:,(\d+(?:\.\d+)?)%)?\)$/.exec(ref);
+    if(!m)return lookupEvent(ref);
+    const typ=parseTimeToNs(m[1]),trackId=m[2].trim(),height=m[3]===undefined?null:Number(m[3]);
+    if(!resolvedTrackMap.has(trackId)||!Number.isFinite(typ)||typ<0||height>100||
+       (ir.scale.regions.length&&!ir.scale.regions.some(r=>typ>=r.startNs&&typ<=r.endNs)))return null;
+    return {name:ref,trackId,typ,min:typ,max:typ,spans:{},annotation:true,height};
+  }
+
   // Resolve measures
   const resolvedMeasures = [];
   for (const m of ir.measures || []) {
-    const a = lookupEvent(m.from);
-    const b = lookupEvent(m.to);
+    const a = annotationPoint(m.from);
+    const b = annotationPoint(m.to);
     if (!a || !b) {
       const missing = !a ? m.from : m.to;
       if (ambiguous(missing)) continue;
@@ -31476,8 +31525,8 @@ function solveTimingIr(ir) {
   for(const {inputs,target,ref,line} of joins.values()) for(const fromEvent of inputs)
     resolvedArrows.push({from:fromEvent.name,to:target.name,fromEvent,toEvent:target,line,label:ref});
   for (const ar of ir.arrows || []) {
-    const a = lookupEvent(ar.from);
-    const b = lookupEvent(ar.to);
+    const a = annotationPoint(ar.from);
+    const b = annotationPoint(ar.to);
     if (!a || !b) {
       const missing = !a ? ar.from : ar.to;
       if (ambiguous(missing)) continue;
@@ -35382,6 +35431,21 @@ function renderTimingSvg(solved, drc, options = {}) {
   const rulerY = topHeader + phaseLaneH + breakLaneH + rulerH;
 
   // Compute Y layout for tracks with generous vertical breathing room
+  // Stack distinct captions in the gap above the destination. A join shares one caption.
+  const arrows=solved.resolvedArrows||[],captionRows=new Map(),railPoints=new Map();
+  const captionKey=a=>JSON.stringify([a.toEvent.sym||a.toEvent.name,a.label]);
+  for(const a of arrows){
+    if(a.label){
+      const id=a.toEvent.trackId, rows=captionRows.get(id)||new Map(), key=captionKey(a);
+      if(!rows.has(key))rows.set(key,rows.size);
+      captionRows.set(id,rows);
+      totalWidth=Math.max(totalWidth,Math.ceil(leftPad+estimateTextWidth(a.label,12)+48));
+    }
+    for(const e of [a.fromEvent,a.toEvent]){
+      if(!railPoints.has(e.trackId))railPoints.set(e.trackId,new Set());
+      railPoints.get(e.trackId).add(e.typ);
+    }
+  }
   let curY = rulerY + 14;
   const trackLayouts = [];
   let lastGroup = null;
@@ -35393,6 +35457,7 @@ function renderTimingSvg(solved, drc, options = {}) {
     }
     const h = t.kind === 'rail' ? 74 : t.kind === 'bus' ? 34 : 30;
     const gap = t.kind === 'rail' ? 22 : 18;
+    curY+=(captionRows.get(t.id)?.size||0)*21;
     trackLayouts.push({ isGroupHeader: false, track: t, y: curY, height: h });
     curY += h + gap;
   }
@@ -35415,7 +35480,7 @@ function renderTimingSvg(solved, drc, options = {}) {
     if(!label){
       const {min,max}=differenceRange(m.toEvent,m.fromEvent);
       const typical=m.toEvent.typ-m.fromEvent.typ;
-      label=m.id+' · '+(min===max ? formatTimeNs(min) :
+      label=(m.fromEvent.annotation||m.toEvent.annotation?'Δt · ':'')+m.id+' · '+(min===max ? formatTimeNs(min) :
         'min/typ/max '+[min,typical,max].map(n=>formatTimeNs(n)).join(' / '));
     }
     // Include both arrowheads and a conservative label box in each occupied span.
@@ -35428,7 +35493,7 @@ function renderTimingSvg(solved, drc, options = {}) {
     }
     const start=Math.min(left-10,center-width/2),end=Math.max(right+10,center+width/2);
     totalWidth=Math.max(totalWidth,Math.ceil(end+12));
-    return {id:m.id,x1,x2,label,width,center,start,end};
+    return {id:m.id,x1,x2,label,width,center,start,end,from:m.fromEvent,to:m.toEvent};
   }).sort((a,b)=>a.start-b.start||a.end-b.end);
   const rowEnds=[];
   for(const d of dimensions){
@@ -35698,6 +35763,7 @@ function renderTimingSvg(solved, drc, options = {}) {
     const y1 = item.y + item.height;
     const yMid = (y0 + y1) / 2;
     trackLayoutMap.set(t.id, { y0, y1, yMid, track: t });
+    if(options.interactive)out.push(`  <g data-wave-row="${escXml(t.id)}" data-top="${y0}" data-bottom="${y1}"/>`);
     const baseName = t.id.replace(/\[[^\]]*\]$/, '');
     if (baseName !== t.id) trackLayoutMap.set(baseName, { y0, y1, yMid, track: t });
 
@@ -35741,7 +35807,7 @@ function renderTimingSvg(solved, drc, options = {}) {
     }
 
     if (t.kind === 'rail') {
-      renderRailTrack(out, t, y0, y1, mapper, theme, fit);
+      renderRailTrack(out, t, y0, y1, mapper, theme, fit,railPoints.get(t.id));
     } else if (t.kind === 'bus') {
       renderBusTrack(out, t, y0, y1, mapper, theme, ir.mode);
     } else {
@@ -35775,38 +35841,72 @@ function renderTimingSvg(solved, drc, options = {}) {
     );
   }
 
-  // Inter-waveform causal trigger arrows (curved Bezier arrows directly connecting edges)
-  const printedLabels=new Set();
-  for (const ar of solved.resolvedArrows || []) {
-    const fromL = trackLayoutMap.get(ar.fromEvent.trackId);
-    const toL = trackLayoutMap.get(ar.toEvent.trackId);
-    if (!fromL || !toL) continue;
-    const x1 = mapper.timeToX(ar.fromEvent.typ);
-    const y1 = fromL.yMid;
-    const x2 = mapper.timeToX(ar.toEvent.typ);
-    const y2 = toL.yMid;
-    const col = print?theme.fg:ar.color || theme.threshold;
-    const cx1 = x1 + Math.max(18, (x2 - x1) * 0.45);
-    const cx2 = x2 - Math.max(18, (x2 - x1) * 0.45);
-    out.push(`  <circle cx="${x1.toFixed(1)}" cy="${y1.toFixed(1)}" r="2.8" fill="${col}"/>`);
-    out.push(
-      `  <path d="M${x1.toFixed(1)},${y1.toFixed(1)} C${cx1.toFixed(1)},${y1.toFixed(1)} ${cx2.toFixed(1)},${y2.toFixed(1)} ${x2.toFixed(1)},${y2.toFixed(1)}" fill="none" stroke="${col}" stroke-width="1.5" stroke-dasharray="4,2" marker-end="url(#tcl-causal-arrow)"/>`
-    );
-    if (ar.label) {
-      const key=JSON.stringify([ar.toEvent.sym,ar.toEvent.trackId,y2,ar.label]);
-      if(printedLabels.has(key)) continue;
-      printedLabels.add(key);
-      const tw = Math.ceil(estimateTextWidth(ar.label, fit?12:10) + 14);
-      const mx = Math.max(leftPad+tw/2+24,Math.min(totalWidth-tw/2-6,(x1+x2)/2));
-      const my = /^(all|any)\(/.test(ar.label)?toL.y0-9:(y1+y2)/2;
-      out.push(
-        `  <rect x="${(mx - tw / 2).toFixed(1)}" y="${(my - 8).toFixed(1)}" width="${tw}" height="15" rx="4" fill="${theme.bg}" fill-opacity="0.95" stroke="${col}" stroke-width="0.8"/>`
-      );
-      out.push(
-        `  <text x="${mx.toFixed(1)}" y="${(my + 3).toFixed(1)}" text-anchor="middle" font-size="${fit?12:9.5}" font-weight="700" fill="${col}">${escXml(ar.label)}</text>`
-      );
+  // Use the waveform ordinate at the selected time. Keep the real event time
+  // even when the visual slew of a digital transition occupies several pixels.
+  function endpoint(ev){
+    const l=trackLayoutMap.get(ev.trackId);
+    if(!l)return null;
+    const {track:t,y0,y1,yMid}=l, x=mapper.timeToX(ev.typ);
+    if(ev.annotation&&ev.height!=null)return {x,y:y0+(y1-y0)*ev.height/100};
+    if(t.kind==='rail'){
+      const low=t.vMin??0, high=t.vMax??3.6;
+      const v=evalRailVoltageAt(t,ev.typ,'typ');
+      return {x,y:y1-(Math.min(high,Math.max(low,v))-low)/(high-low||1)*(y1-y0)};
     }
+    const events=l.events??=visibleEvents(t,mapper);
+    const at=e=>(e.drive||e).typ;
+    const i=events.findLastIndex(e=>at(e)<=ev.typ);
+    if(i<0)return {x,y:yMid};
+    const e=events[i], x0=mapper.timeToX(at(e)),x1=events[i+1]?mapper.timeToX(at(events[i+1])):mapper.totalX;
+    if(t.kind==='bus'){
+      const bevel=Math.min(5,(x1-x0)/3);
+      const ratio=bevel>0?Math.min(1,(x-x0)/bevel,(x1-x)/bevel):0;
+      return {x,y:e.state==='Z'?yMid:yMid-Math.max(0,ratio)*(yMid-y0-2)};
+    }
+    const level=v=>v==='H'?y0+2:v==='Z'?yMid:y1-2;
+    const y=level(e.level);
+    if(!i||e.carry||events[i-1].level==='X'||e.level==='X')return {x,y};
+    const before=level(events[i-1].level);
+    if(e.rcTauNs&&e.level==='H'){
+      const w=Math.min(x1,mapper.timeToX(at(e)+3.5*e.rcTauNs))-x0;
+      const u=w>0?(Math.sqrt(1+8*Math.min(1,(x-x0)/w))-1)/2:1;
+      return {x,y:y+(before-y)*(1-u)**2};
+    }
+    const w=Math.min(4,x1-x0);
+    if(!ev.annotation&&before!==y)return {x:x0+w/2,y:(before+y)/2};
+    return {x,y:w>0?before+(y-before)*Math.min(1,(x-x0)/w):y};
   }
+  const printedLabels=new Set(),captions=[],routes=new Map();
+  const palette=[theme.threshold,theme.measure,theme.railStroke,theme.clock];
+  const arrowMarkers=new Map();
+  for(const [index,ar] of arrows.entries()){
+    const a=endpoint(ar.fromEvent),b=endpoint(ar.toEvent);
+    if(!a||!b)continue;
+    const {x:x1,y:y1}=a,{x:x2,y:y2}=b;
+    const col=print?theme.fg:ar.color||palette[index%palette.length];
+    if(!arrowMarkers.has(col)){
+      const id='tp-head-'+arrowMarkers.size;
+      arrowMarkers.set(col,id);
+      out.push(`<defs><marker id="${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 1L9 5L0 9Z" fill="${col}"/></marker></defs>`);
+    }
+    const slot=Math.round((x1+x2)/24), route=routes.get(slot)||0;
+    routes.set(slot,route+1);
+    const side=x2<x1?-1:1,offset=(route%2?-1:1)*Math.ceil(route/2)*13;
+    const bend=side*Math.max(18,Math.abs(x2-x1)*0.4);
+    const lift=ar.fromEvent.trackId===ar.toEvent.trackId?-24-Math.abs(offset):0;
+    const d=`M${x1.toFixed(1)},${y1.toFixed(1)} C${(x1+bend+offset).toFixed(1)},${(y1+lift).toFixed(1)} ${(x2-bend+offset).toFixed(1)},${(y2+lift).toFixed(1)} ${x2.toFixed(1)},${y2.toFixed(1)}`;
+    out.push(`<g data-arrow="${ar.line}" fill="none" pointer-events="none"><title>${escXml(ar.from+' → '+ar.to)}</title><path d="${d}" stroke="${theme.bg}" stroke-width="4" opacity=".8"/><path d="${d}" stroke="${col}" stroke-width="1.7" stroke-dasharray="5 2" marker-end="url(#${arrowMarkers.get(col)})"/><circle cx="${x1.toFixed(1)}" cy="${y1.toFixed(1)}" r="3" fill="${col}"/></g>`);
+    if(!ar.label)continue;
+    const l=trackLayoutMap.get(ar.toEvent.trackId),key=captionKey(ar);
+    const rows=captionRows.get(ar.toEvent.trackId);
+    if(printedLabels.has(rows.get(key)+'/'+l.y0))continue;
+    printedLabels.add(rows.get(key)+'/'+l.y0);
+    const w=Math.ceil(estimateTextWidth(ar.label,12)+16);
+    const left=Math.max(leftPad,Math.min(totalWidth-w-6,(x1+x2-w)/2));
+    const top=l.y0-21*(rows.get(key)+1);
+    captions.push(`<g data-arrow-label="${ar.line}" pointer-events="none"><rect x="${left}" y="${top}" width="${w}" height="18" rx="4" fill="${theme.bg}" stroke="${col}"/><text x="${left+w/2}" y="${top+13}" font-size="11" text-anchor="middle" fill="${theme.fg}">${escXml(ar.label)}</text></g>`);
+  }
+  out.push(...captions);
 
   // Callout notes anchored cleanly above track edges
   for (const nt of solved.resolvedNotes || []) {
@@ -35838,10 +35938,10 @@ function renderTimingSvg(solved, drc, options = {}) {
 
     // Subtle vertical extension lines from ruler down to the dimension row
     out.push(
-      `  <line x1="${xA.toFixed(1)}" y1="${rulerY}" x2="${xA.toFixed(1)}" y2="${(y + 5).toFixed(1)}" stroke="${color}" stroke-width="0.85" stroke-dasharray="2,3" stroke-opacity="0.55"/>`
+      `  <line x1="${xA.toFixed(1)}" y1="${placement?endpoint(placement.from)?.y??rulerY:rulerY}" x2="${xA.toFixed(1)}" y2="${(y + 5).toFixed(1)}" stroke="${color}" stroke-width="0.85" stroke-dasharray="2,3" stroke-opacity="0.55"/>`
     );
     out.push(
-      `  <line x1="${xB.toFixed(1)}" y1="${rulerY}" x2="${xB.toFixed(1)}" y2="${(y + 5).toFixed(1)}" stroke="${color}" stroke-width="0.85" stroke-dasharray="2,3" stroke-opacity="0.55"/>`
+      `  <line x1="${xB.toFixed(1)}" y1="${placement?endpoint(placement.to)?.y??rulerY:rulerY}" x2="${xB.toFixed(1)}" y2="${(y + 5).toFixed(1)}" stroke="${color}" stroke-width="0.85" stroke-dasharray="2,3" stroke-opacity="0.55"/>`
     );
 
     // Arrow line
@@ -35981,7 +36081,7 @@ function renderTimingSvg(solved, drc, options = {}) {
   return out.join('\n');
 }
 
-function renderRailTrack(out, track, y0, y1, mapper, theme, fit) {
+function renderRailTrack(out, track, y0, y1, mapper, theme, fit,points) {
   const vMin = track.vMin ?? 0;
   const vMax = track.vMax ?? 3.6;
   const vToY = (v) => {
@@ -36033,7 +36133,7 @@ function renderRailTrack(out, track, y0, y1, mapper, theme, fit) {
     const ptsTyp = [[]];
     const ptsMin = [];
     const ptsMax = [];
-    const times = new Set();
+    const times = new Set(points);
     const span = reg.endNs - reg.startNs;
     for (let i = 0; i <= samples; i++) times.add(reg.startNs + span * i / samples);
     for (const seg of track.resolvedSegments || []) {
@@ -47417,9 +47517,16 @@ function readBoard(files,{strict=false,locate=false}={}){
     if(!roots.length)throw Error('Missing top-level sheets');
   }else if(roots.length>1){
     const stem=n=>n.replace(/^.*\//,'').replace(/\.[^.]*$/,'');
+    // #222 A project file without top_level_sheets (KiCad 9 and older) has one root: <project>.kicad_sch.
+    const pro=sources.find(s=>s.kind==='kicad_pro');
+    const fromProject=pro&&roots.filter(f=>stem(f.name)===stem(pro.name));
+    if(fromProject?.length===1){
+      for(const f of roots)if(f!==fromProject[0])scoped('Unused schematic '+f.name+' (not under '+fromProject[0].name+' of '+pro.name+')',[]);
+      roots=fromProject;
+    }
     const boards=new Set(parsed.filter(f=>f.kind==='kicad_pcb').map(f=>stem(f.name)));
     const named=roots.filter(f=>boards.has(stem(f.name)));
-    if(named.length===1){
+    if(roots.length>1&&named.length===1){
       for(const f of roots)if(f!==named[0])warnings.push('Possible additional top sheet '+f.name+' — select .kicad_pro');
       roots=named;
     }
@@ -55475,6 +55582,12 @@ function progressLine({done,limit,param,value,replay}) {
 }
 function circuitEnvelope(spec,files=[]){
   const data=TCL.circuitReview(spec,files);
+  // #224 Input validation that stopped before any analysis is an input error, not a model UNKNOWN.
+  const stopped=data.joint?(!data.joint.cells&&data.joint.reason&&['joint','docs/phase39.md']):
+    data.receiver?(!data.receiver.cases.length&&data.receiver.reason&&['receiver','docs/phase40.md']):null;
+  if(stopped)return {exitCode:2,envelope:buildEnvelope('circuit',false,'INPUT_ERROR',stopped[0].toUpperCase()+'_INPUT',
+    [{code:data[stopped[0]].reason,meaning:'Invalid '+stopped[0]+' input: '+data[stopped[0]].reason+' / '+stopped[0]+' の入力が不正です: '+data[stopped[0]].reason}],
+    {...data,status:'INPUT_ERROR'},'Fix '+stopped[0]+' per '+stopped[1]+' and retry. / '+stopped[1]+' に沿って入力を直してください。')};
   if(data.receiver)return {exitCode:1,envelope:buildEnvelope('circuit',false,data.status,
     'RECEIVER_'+data.status,[],data,'Reduced SPICE model only. Hardware UNKNOWN. / 簡略モデルのみ。実機は未評価です。')};
   if(data.joint)return {exitCode:1,envelope:buildEnvelope('circuit',false,data.status,

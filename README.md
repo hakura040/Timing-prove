@@ -2,6 +2,8 @@
 
 **[▶ Playground を今すぐ試す](https://hakura040.github.io/Timing-prove/#play)**　·　**[▶ Try Playground in English](https://hakura040.github.io/Timing-prove/?lang=en#play)**
 
+**[波形エディタを開く / Open the waveform editor](https://hakura040.github.io/Timing-prove/download/Timing-prove.html)** · [波形の追加とタッチ操作](docs/guide.ja.md#8-波形を直接編集する) · [Waveforms and touch controls](docs/guide.en.md#8-edit-waveforms)
+
 ブラウザでタイミングチャートや FPGA の電源シーケンス図を作成し、リセット解除やセットアップ・ホールド時間の余裕を検証できます。ダウンロードは不要です。
 
 Draw timing diagrams in your browser and check FPGA power sequencing, reset timing, and setup and hold margins. No download required.
