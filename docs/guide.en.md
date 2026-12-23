@@ -189,3 +189,13 @@ Use `transition=1..2` for a two-stage rise including the join. Omitting the sele
 - Select From or To in a check detail to highlight both tracks at typical times. Worst-case times can differ.
 - AI sync follows changes to a selected local .tpp or an .svg with embedded source. Save local edits before reloading. If the file does not respond within eight seconds, reload or disconnect and use Open.
 - After importing a TimingDesigner file, review the missing inputs and supply actual limits before verification.
+
+## Export a time range
+
+1. Open your file in the [full editor](https://hakura040.github.io/Timing-prove/download/Timing-prove.html) and choose Export → Export time range. On a phone, open ••• first.
+2. Enter start and end times with units. Try 0ms to 4ms for startup in the [power cycle example](../examples/power-cycle.tpp). You can also drag the sliders or select a region or phase.
+3. Review the preview and choose PNG ×2 or SVG. You can save up to 16 named ranges in your browser. Reusing a name replaces its range.
+
+Both Formal and Grid support this feature. The image uses continuous time across collapsed intervals and includes arrows and dimensions with both endpoints in view. Your source and verification settings stay unchanged. Partial images omit the full-chart verdict and embedded source, so keep the .tpp file for editing.
+
+TimingDesigner imports respect the specified end time. When it is absent, the editor infers the end from available timing data. The warning area lists events outside the visible range.
