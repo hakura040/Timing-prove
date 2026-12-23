@@ -129,3 +129,15 @@ Open the [waveform editor](https://hakura040.github.io/Timing-prove/download/Tim
 ## 9. Adjust Grid phase
 
 [Try four clocks](https://hakura040.github.io/Timing-prove/?sample=grid-phase#play). In the full editor, choose Edit Grid → Operation → Row phase. Preview the row, degrees and cells per cycle before applying. In DSL, `@phase CLK90 90` delays the row by 5 ns at 10 ns per cell and the default two cells per cycle. `@phase CLK90 -22.5 4` advances it by 2.5 ns on a four-cell cycle. Drag cells to edit and choose named edges for arrows that follow edits. Grid draws diagrams only. Convert to Formal and add checks to verify timing.
+
+## 10. Show measurement endpoints
+
+Replace the last line of the four-clock example with the following line. Solid guides run from the first rising edges of REF and CLK90 to the 5 ns dimension above the chart.
+
+```
+@dimension REF.rising(1) CLK90.rising(1) guide=top,solid "Δt"
+```
+
+Use `guide=bottom,dashed` for dashed guides below the chart. In the full editor, select the dimension under Grid annotations or Formal waveform editing to adjust placement and guides. Moving a label or bending an arrow preserves timing. Solid extensions at the edges of phase-shifted Grid rows are for drawing only.
+
+In Formal, ↑ typ shows actual rising edge indices of the reference clock. Crowded ticks are skipped. Bus values get automatic colors and a legend when they do not fit.

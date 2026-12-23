@@ -20303,7 +20303,7 @@ function parseGridDsl(source) {
     if (trimmed.startsWith('%')) {
       const m = /^%(-?[\d.]+)\s+(-?[\d.]+)\s+(.+)$/.exec(trimmed);
       if (m) {
-        notes.push({ x: Number(m[1]), y: Number(m[2]), text: m[3].trim() });
+        notes.push({ line:lineNo, x: Number(m[1]), y: Number(m[2]), text: m[3].trim() });
       }
       continue;
     }
@@ -20607,6 +20607,118 @@ function attachLabel(segments, text) {
 module.exports = { parseGridDsl, parseWaveString };
 
   },
+  "src/dsl/arrow-shape.cjs": function(require, module, exports) {
+'use strict';
+// Presentation offsets in SVG pixels. Never included in timing expressions.
+function valid(values){
+  return Array.isArray(values)&&values.length===4&&values.every(v=>Number.isInteger(v)&&Math.abs(v)<=240);
+}
+function readShape(line){
+  const m=/^(@dimension\s+\S+\s+\S+|measure\s+\w+\s+from\s+[^"]+?\s+to\s+\S+)\s+guide=(\S+)/i.exec(line.trimStart());
+  if(m){
+    const g=/^(top|bottom),(dashed|solid|none)(?:,(-?\d+))?$/.exec(m[2]);
+    if(!g||Math.abs(Number(g[3]||0))>240)return {line,invalid:true};
+    return {...parseOffsets(line.replace(m[0],()=>m[1])),guide:{position:g[1],style:g[2],dy:Number(g[3]||0)}};
+  }
+  return parseOffsets(line);
+}
+function parseOffsets(line){
+  const match=/^(@(?:arrow|note|dimension|shade)\s+[^"]+?|(?:arrow|measure\s+\w+)\s+from\s+[^"]+?\s+to\s+[^"\s]+|note\s+at\s+[^"]+?\s+on\s+\S+)\s+(curve|offset)=(\S+)(?=\s|$)/i.exec(line.trimStart());
+  if(!match)return {line};
+  const curve=match[2].toLowerCase()==='curve';
+  const shape=match[3].split(',').map(s=>/^-?\d+$/.test(s)?Number(s):NaN);
+  if(!curve)shape.unshift(0,0);
+  const invalid=!valid(shape)||(curve&&!/^@?arrow\s/i.test(match[1]));
+  return {line:line.replace(match[0],()=>match[1]),shape,invalid};
+}
+function shapeText(shape){
+  if(!shape)return '';
+  if(!valid(shape))throw Error('Use integer offsets between -240 and 240.');
+  if(shape[0]||shape[1])return ' curve='+shape.join(',');
+  return shape[2]||shape[3]?' offset='+shape.slice(2).join(','):'';
+}
+module.exports={readShape,shapeText};
+
+function guideText(g){
+  if(!g)return '';
+  if(!['top','bottom'].includes(g.position)||!['solid','dashed','none'].includes(g.style)||!Number.isInteger(g.dy)||Math.abs(g.dy)>240)
+    throw Error('Use guide=top,dashed,0 or guide=bottom,solid,-15 (±240 px).');
+  if(g.position==='bottom'&&g.style==='dashed'&&!g.dy)return '';
+  return ' guide='+g.position+','+g.style+(g.dy?','+g.dy:'');
+}
+module.exports.guideText=guideText;
+
+  },
+  "src/io/arrow-controls.cjs": function(require, module, exports) {
+'use strict';
+// Draft inputs only. The owning editor validates and commits the complete proposal.
+function controls(host,initial,preview,curve=true){
+  const ja=document.documentElement.lang==='ja';
+  const box=document.createElement('div');
+  box.className='curve-controls';
+  const fields=['Curve X','Curve Y','Label X','Label Y'].map((text,i)=>{
+    const label=document.createElement('label'),slider=document.createElement('input'),value=document.createElement('input');
+    const title=ja?['曲線 左右','曲線 上下','ラベル 左右','ラベル 上下'][i]:text;
+    label.hidden=i<2&&!curve;
+    label.append(title,slider,value,'px');
+    value.type='number';value.min=-240;value.max=240;value.step=1;
+    value.setAttribute('aria-label',title+' px');
+    slider.type='range';slider.min=-240;slider.max=240;
+    slider.setAttribute('aria-label',title);
+    slider.value=initial?.[i]??0;
+    const sync=()=>{value.value=slider.value;};
+    value.oninput=()=>{
+      if(value.value!==''&&value.validity.valid){slider.value=value.value;preview();}
+    };
+    value.onchange=sync;
+    slider.oninput=()=>{sync();preview();};
+    sync();box.append(label);
+    return {slider,sync};
+  });
+  const reset=document.createElement('button');
+  reset.type='button';reset.textContent=ja?'自動配置に戻す':'Reset to auto';
+  reset.onclick=()=>{
+    for(const {slider,sync} of fields){slider.value=0;sync();}
+    preview();
+  };
+  box.append(reset);host.append(box);
+  return ()=>fields.map(f=>Number(f.slider.value));
+}
+module.exports={controls};
+
+// One set of draft controls for Grid dimensions and Formal measures.
+function dimensionControls(host,initial,preview){
+  const ja=document.documentElement.lang==='ja';
+  const box=document.createElement('div');
+  box.className='dimension-controls';
+  host.append(box);
+  function field(title,node,key){
+    const label=document.createElement('label');
+    label.append(title,' ',node);
+    node.setAttribute('aria-label',title);node.dataset.guide=key;
+    box.append(label);
+    return node;
+  }
+  const position=field(ja?'寸法線の位置':'Dimension position',document.createElement('select'),'position');
+  const style=field(ja?'測定点への補助線':'Extension lines',document.createElement('select'),'style');
+  const dy=field(ja?'上下調整 (px)':'Vertical shift (px)',document.createElement('input'),'dy');
+  position.add(new Option(ja?'波形の下':'Below waves','bottom'));
+  position.add(new Option(ja?'波形の上':'Above waves','top'));
+  style.add(new Option(ja?'点線':'Dashed','dashed'));
+  style.add(new Option(ja?'実線':'Solid','solid'));
+  style.add(new Option(ja?'なし':'None','none'));
+  dy.type='number';dy.step=1;dy.min=-240;dy.max=240;
+  position.value=initial?.position??'bottom';
+  style.value=initial?.style??'dashed';
+  dy.value=initial?.dy??0;
+  position.onchange=style.onchange=preview;
+  dy.oninput=()=>{if(dy.validity.valid)preview();};
+  dy.onchange=()=>{if(!dy.validity.valid||!dy.value){dy.value=0;preview();}};
+  return {box,read:()=>({position:position.value,style:style.value,dy:dy.validity.valid?Number(dy.value):0})};
+}
+module.exports.dimensionControls=dimensionControls;
+
+  },
   "src/dsl/grid-tools.cjs": function(require, module, exports) {
 'use strict';
 const {exactArithmetic,exactTimeText,makeDiag}=require('../ir/units.cjs');
@@ -20615,7 +20727,9 @@ function annotate(ir,directives,diagnostics) {
   const items=[];
   for(const {raw,line} of directives) {
     try {
-      const match=/^@(dimension|arrow|shade|note)\s+(\S+)(?:\s+(\S+))?(?:\s+(\S+))?(?:\s+(\S+))?\s+"((?:[^"\\]|\\.)+)"$/i.exec(raw.trim());
+      const shaped=require('./arrow-shape.cjs').readShape(raw);
+      if(shaped.invalid)throw Error('Check guide=top,dashed,0 or curve=dx,dy,labelX,labelY with integer offsets from -240 to 240.');
+      const match=/^@(dimension|arrow|shade|note)\s+(\S+)(?:\s+(\S+))?(?:\s+(\S+))?(?:\s+(\S+))?\s+"((?:[^"\\]|\\.)+)"$/i.exec(shaped.line.trim());
       if(!match) throw Error('Invalid Grid annotation');
       const [,type,from,to,color,row,label]=match, kind=type.toLowerCase();
       const text=JSON.parse('"'+label+'"');
@@ -20652,7 +20766,8 @@ function annotate(ir,directives,diagnostics) {
       const delta=cells===null?null:exactArithmetic(cells,'*',ir.stepNs);
       const duration=delta===null||![a,b].every(n=>Number.isInteger(n*1e9))
         ?'≈ '+Number(((b-a)*ir.stepNs).toPrecision(8))+'ns':exactTimeText(delta);
-      items.push({kind,from,to,color,row,text,line,a,b,duration});
+      if(shaped.shape?.slice(0,2).some(Boolean)&&[from,to].some(v=>/^-?\d+(?:\.\d+)?$/.test(v)))throw Error('Use two edge references to adjust the curve.');
+      items.push({...(shaped.guide?{guide:shaped.guide}:{}),...(shaped.shape?{shape:shaped.shape}:{}),kind,from,to,color,row,text,line,a,b,duration});
     } catch(e) {
       diagnostics.push(makeDiag('GRID_DIRECTIVE_SYNTAX',line,1,raw,e.message,
         'Use @dimension 1 2 "t_SU", @shade 0 2 #facc15 * "Data" or @note 1 "Text".'));
@@ -20694,7 +20809,7 @@ function convert(source,analyze) {
   const stamp=n=>exactTimeText(time(n));
   try {
     const lines=['@mode formal','chart "'+ir.title+'" {',
-      '  scale { region frame : 0ns..'+stamp(ir.maxCells)+' width '+ir.scale.regions[0].widthPx+'px }'];
+      '  scale { region frame : 0ns..'+stamp(ir.maxCells)+' width '+require('../render/grid-width.cjs').gridWidth(ir)+'px }'];
     let group;
     for(const t of ir.tracks) {
       if(group!==t.gridGroup){
@@ -20759,8 +20874,8 @@ function convert(source,analyze) {
       const line=!label?null:['dimension','arrow'].includes(n.kind)?(()=>{
         if(n.kind==='arrow'&&[n.from,n.to].some(v=>!row(v)))return null;
         const from=refAt(n.a,row(n.from)),to=refAt(n.b,row(n.to));
-        return from && to && (n.kind==='arrow'?'  arrow':'  measure dim'+(i+1))+' from '+from+' to '+to+' label '+label;
-      })():n.kind==='note'?'  note at '+stamp(n.a)+' on '+mapping[0].to+' : '+label:
+        return from && to && (n.kind==='arrow'?'  arrow':'  measure dim'+(i+1))+' from '+from+' to '+to+require('./arrow-shape.cjs').guideText(n.guide)+require('./arrow-shape.cjs').shapeText(n.shape)+' label '+label;
+      })():n.kind==='note'?'  note at '+stamp(n.a)+' on '+mapping[0].to+require('./arrow-shape.cjs').shapeText(n.shape)+' : '+label:
         '  phase '+label+' : '+stamp(n.a)+'..'+stamp(n.b)+' color='+n.color;
       if(line) marks.push(line);
       else kept.push(n);
@@ -22207,6 +22322,8 @@ module.exports={insertion,highlight};
 
 // Only presentation strings. DSL keywords and option values remain stable.
 const labels={
+  'Auto-fill · display only':'自動補完（表示のみ）',
+  'Free text':'自由テキスト',
   'New Grid':'新規グリッド',
   'Row phase':'行の位相','Phase (°)':'位相（度）','Cells per cycle':'1周期のセル数',
   'Row group':'行のグループ化',
@@ -22916,7 +23033,8 @@ function install(context) {
     }
     const pick=el('existing'), kind=el('kind'), start=el('start'), end=el('end'), label=el('label');
     pick.replaceChildren(new Option(jp()?'新規':'New',''));
-    for(const item of ir.annotations||[]) pick.add(new Option('L'+item.line+' · '+item.text,item.line));
+    const items=[...(ir.annotations||[]),...ir.notes.map(n=>({...n,kind:'text',from:String(n.x),to:String(n.y)}))];
+    for(const item of items) pick.add(new Option('L'+item.line+' · '+item.text,item.line));
     const edges=[];
     for(const t of ir.tracks){
       const counts={rising:0,falling:0};
@@ -22931,13 +23049,23 @@ function install(context) {
     }
     el('edges').replaceChildren(...edges);
     el('row').replaceChildren(new Option(jp()?'全行':'All rows','*'),...ir.tracks.map(t=>new Option(t.id,t.id)));
+    const panel=el('curve');
+    let readShape,guide;
     function fields() {
+      const free=kind.value==='text';
+      el('start-title').textContent=free?'X (px)':jp()?'開始':'Start';
+      el('end-title').textContent=free?'Y (px)':jp()?'終了':'End';
+      const edge=s=>/(?:@\d+|\.(?:rising|falling)\(\d+\))$/.test(s.trim());
+      const curve=kind.value==='arrow'&&edge(start.value)&&edge(end.value);
+      panel.hidden=false;
+      guide.box.hidden=kind.value!=='dimension';
+      Array.from(panel.querySelectorAll('.curve-controls label')).slice(0,2).forEach(l=>l.hidden=!curve);
       el('end-field').hidden=kind.value==='note';
       el('shade-fields').hidden=kind.value!=='shade';
     }
-    kind.onchange=fields;
+    kind.onchange=start.oninput=end.oninput=label.oninput=()=>{fields();if(!convert)edit(false,true);};
     pick.onchange=()=>{
-      const item=ir.annotations?.find(a=>a.line===+pick.value);
+      const item=items.find(a=>a.line===+pick.value);
       kind.value=item?.kind||'dimension';
       start.value=item?.from||'0';
       end.value=item?.to||String(Math.min(2,ir.maxCells));
@@ -22945,14 +23073,25 @@ function install(context) {
       el('color').value=item?.color||'#eab308';
       el('row').value=item?.row||'*';
       el('delete').disabled=!item;
+      panel.replaceChildren();
+      guide=require('./arrow-controls.cjs').dimensionControls(panel,item?.guide,()=>edit(false,true));
+      readShape=require('./arrow-controls.cjs').controls(panel,item?.shape,()=>edit(false,true));
+      if(!convert)draw('before',source);
       fields();
     };
     pick.onchange();
-    if(range){start.value=range.start;end.value=range.end;el('row').value=range.track.id;}
+    if(range){start.value=range.start;end.value=range.end;el('row').value=range.track.id;fields();}
     el('before').onclick=e=>{
       if(convert) return;
-      const ns=timeAt(el('before').querySelector('svg'),e.clientX).tNs;
-      if(ns!=null) (e.shiftKey && kind.value!=='note'?end:start).value=String(Math.round(ns/ir.stepNs));
+      const svg=el('before').querySelector('svg');
+      if(kind.value==='text'){
+        const p=new DOMPoint(e.clientX,e.clientY).matrixTransform(svg.getScreenCTM().inverse());
+        start.value=Math.round(p.x);end.value=Math.round(p.y);
+        panel.querySelector('button').click();
+        return;
+      }
+      const ns=timeAt(svg,e.clientX).tNs;
+      if(ns!=null){(e.shiftKey && kind.value!=='note'?end:start).value=String(Math.round(ns/ir.stepNs));fields();}
     };
     function publish(next) {
       const decision=machine.send_DONE(dialog.open,editor.value===source && verifier.token===token,ready());
@@ -22964,7 +23103,8 @@ function install(context) {
       dialog.close();
       replace(next);
     }
-    function edit(remove) {
+    function edit(remove,previewOnly=false) {
+      error.textContent='';
       const rows=source.split('\n');
       if(!remove && [start.value,...(kind.value==='note'?[]:[end.value])].some(s=>!s.trim() || /\s/.test(s.trim()))) {
         error.textContent=jp()?'セル番号またはエッジを指定してください。':'Enter a cell number or an edge.';
@@ -22973,7 +23113,20 @@ function install(context) {
       const args=[start.value.trim()];
       if(kind.value!=='note') args.push(end.value.trim());
       if(kind.value==='shade') args.push(el('color').value,el('row').value);
-      const line='@'+kind.value+' '+args.join(' ')+' '+JSON.stringify(label.value);
+      const offsets=readShape();
+      if(panel.querySelector('.curve-controls label').hidden)offsets[0]=offsets[1]=0;
+      const shape=require('../dsl/arrow-shape.cjs').shapeText(offsets);
+      const dimension=kind.value==='dimension'?require('../dsl/arrow-shape.cjs').guideText(guide.read()):'';
+      let line='@'+kind.value+' '+args.join(' ')+dimension+shape+' '+JSON.stringify(label.value);
+      if(kind.value==='text'&&!remove){
+        const svg=el('before').querySelector('svg').viewBox.baseVal;
+        const x=Number(args[0])+offsets[2],y=Number(args[1])+offsets[3];
+        if(!args.every(a=>/^-?(?:\d+\.?\d*|\.\d+)$/.test(a))||!(x>=0&&x<svg.width&&y>=0&&y<=svg.height)||!label.value.trim()){
+          error.textContent=jp()?'図の中をクリックして文字を入力してください。':'Click inside the diagram and enter text.';
+          return;
+        }
+        line='%'+x+' '+y+' '+label.value.trim();
+      }
       if(pick.value) rows.splice(+pick.value-1,1,...(remove?[]:[line]));
       else rows.push(line);
       const next=rows.join('\n');
@@ -22982,6 +23135,7 @@ function install(context) {
         error.textContent=checked.diagnostics[0].meaning+' · '+checked.diagnostics[0].fix;
         return;
       }
+      if(previewOnly){draw('before',next);return;}
       publish(next);
     }
     if(!convert) el('apply').onclick=()=>edit(false);
@@ -23217,7 +23371,7 @@ const features=[
   ['webmcp-toggle','WebMCP · browser AI tools','WebMCP · ブラウザAIツール','登録 有効化 enable'],
   ['verify-now','Verify timing','タイミング検証','DRC check'],
   ['grid-adjust','Grid · edit cells and rows','Grid のセル・行を編集','phase degrees 位相 角度 90° draw clock bus pulse copy paste snap クロック パルス 電源 複製 並べ替え スナップ','chart'],
-  ['grid-annotate','Annotate Grid · dimensions, highlights, notes','Grid の寸法矢印・区間の強調・注釈','t_SU t_HOLD 色 ハイライト'],
+  ['grid-annotate','Annotate Grid · dimensions, highlights, notes','Grid の寸法矢印・区間の強調・注釈','t_SU t_HOLD Δt 寸法線 補助線 点線 実線 extension lines 色 ハイライト 曲線 自由テキスト 位置 微調整 ラベル label offset curve free text'],
   ['grid-convert','Convert Grid to Formal','グリッド（Grid）から詳細（Formal）に変換','雛形 convert'],
   ['cli-download','Download Node CLI · tct.cjs','Node CLI を保存 · tct.cjs','help コマンド'],
   ['snippet','Insert DSL example','DSL 記述例を挿入','param rail signal clock bus check after 補完 gate ゲート挿入'],
@@ -23269,7 +23423,7 @@ const features=[
   ['ac-format','AC table format','AC 規格表の形式','CSV HTML Markdown'],
   ['ac-export','AC Characteristics','AC 規格表','ac-spec worst actual CSV HTML Markdown 最悪条件'],
   ['btn-md','Save DRC in Markdown','DRC結果をMarkdownで保存','MD'],
-  ['edit-drawing','Edit waves & arrows','波形・矢印を編集','annotation threshold measurement pulse train clock 寸法 パルス列 しきい値 矢印 編集 削除','chart'],
+  ['edit-drawing','Edit waves & arrows','波形・矢印を編集','curve label offset 位置 微調整 注釈 annotation threshold measurement pulse train clock 寸法 パルス列 しきい値 矢印 編集 削除','chart'],
   ['add-track','Add waveform','波形を追加','signal bus clock rail power ramp pulse 信号 バス クロック 電源 ランプ パルス','chart'],
   ['edge-properties','Properties · select an edge first','プロパティ · 先にエッジを選択','polarity 極性','chart'],
   ['[data-ctool="AddMeasure"]','Measure between two events','2点間の寸法を測定','カーソル','chart'],
@@ -23279,7 +23433,7 @@ const features=[
 const examples={
   get_source:['Read DSL and revision or poll approval by reviewId','原稿と版番号の取得・承認結果の照会',[{},{reviewId:'<reviewId>'}]],
   check_timing:['Inspect event timeline, threshold crossings and measurements or verify candidate DSL','イベント時刻・しきい値通過・寸法の取得、候補原稿の検証',[{timeline:true},{source:'<DSL>',timeline:true}]],
-  what_if:['Try multiple changes including rail voltage and thresholds','電源電圧・しきい値を含む複数条件の試算',[{param:'t_rst',value:'9ms',baseOnly:false},{changes:[{param:'t_seq1',value:'1ms'},{param:'VDD_3V3.endVoltage',value:'3.4V'}]}]],
+  what_if:['Try Grid phase, rail voltage and thresholds','Grid 位相・電源電圧・しきい値の試算',[{phaseRow:'CLK90',degrees:'45',cycleCells:2},{param:'t_rst',value:'9ms',baseOnly:false},{changes:[{param:'t_seq1',value:'1ms'},{param:'VDD_3V3.endVoltage',value:'3.4V'}]}]],
   sweep_range:['Sweep tolerance, delay, voltage or frequency · center / width / min / max / value','公差幅・遅延・電圧・周波数の探索 · center / width / min / max / value',[{param:'t_rst',min:'0ms',max:'2ms',step:'0.5ms',mode:'width',budget:5,baseOnly:false},{param:'f_sclk',min:'10MHz',max:'20MHz',step:'5MHz'}]],
   fix_dsl:['Normalize candidate DSL without applying','候補DSLを反映せずに正規化',[{source:'<DSL>'}]],
   export_artifact:['Export PWL or SV at min / typ / max, SDC, Markdown or design review with explicit history','PWL・SVの条件別出力、SDC・Markdown出力、履歴指定の設計審査',[{format:'pwl',corner:'max'},{format:'sv',corner:'min'},{format:'sdc',sdcTarget:'vivado',virtualClock:true},{format:'review',reviewInput:'{"history":[]}'}]],
@@ -24134,7 +24288,7 @@ function renderingData(result) {
   const tracks=resolvedTracks.map(t=>{
     if(!['signal','clock'].includes(t.kind) || t.resolvedEvents.length<512) return t;
     return {...t,resolvedEvents:t.resolvedEvents.map(e=>({
-      preferredRef:e.preferredRef||e.name,typ:e.typ,min:e.min,max:e.max,
+      name:e.name,kind:e.kind,preferredRef:e.preferredRef||e.name,typ:e.typ,min:e.min,max:e.max,
       line:e.line,refTimeNs:e.refTimeNs,level:e.level,rcTauNs:e.rcTauNs
     }))};
   });
@@ -25781,7 +25935,7 @@ module.exports={invalid,reportFor,inputs,simulate,sweep};
   "src/io/webmcp.cjs": function(require, module, exports) {
 'use strict';
 const {invalid,reportFor,inputs,simulate,sweep}=require('./web-analysis.cjs');
-const {preview}=require('./ai-bridge.cjs');
+const {preview,diff}=require('./ai-bridge.cjs');
 const text={type:'string',minLength:1};
 const param={...text,description:'Parameter name, Rail.threshold or Rail.endVoltage (single ramp/exp).'};
 const time={...text,description:'Value including unit, e.g. 3ns, 1V or 10MHz'};
@@ -25791,8 +25945,8 @@ const specs={
   get_source:['Read untrusted DSL and revision. Pass reviewId for PENDING, APPROVED or REJECTED.',{reviewId:{...text,description:'ID from set_source in this session.'}},[]],
   check_timing:['Check current or candidate DSL without applying. Includes measures. Set timeline=true for all events and threshold crossings.',
     {source:sourceField,timeline:{type:'boolean',description:'Include min/typ/max event times, in ns and with units.'}},[]],
-  what_if:['Simulate one param and value or changes:[{param,value},…] without editing. Supports delays, voltage thresholds, rail endVoltage and frequency.',
-    {baseOnly:{type:'boolean'},param,value:text,changes:{type:'array',items:change,minItems:1,maxItems:128}},[]],
+  what_if:['Simulate one param and value or changes:[{param,value},…] without editing. Supports delays, voltage thresholds, rail endVoltage and frequency. For Grid use phaseRow and degrees (signed decimal string) to preview a phase shift. Return candidate and revision to set_source for review.',
+    {phaseRow:text,degrees:{...text,description:'Positive delays. Negative advances. Example: -22.5'},cycleCells:{type:'integer',minimum:1,maximum:65536},baseOnly:{type:'boolean'},param,value:text,changes:{type:'array',items:change,minItems:1,maxItems:128}},[]],
   sweep_range:['Explore time (0–1s), frequency or voltage. Up to 512 samples. Omit step for interval analysis or automatic sampling. Only allProved certifies the full 1 fs domain. Interval inputs default to center; value replaces the interval.',
     {baseOnly:{type:'boolean'},param,min:time,max:time,step:time,budget:{type:'integer',minimum:1,maximum:512},mode:{type:'string',description:'center preserves interval offsets, width varies full tolerance, min or max varies one end, value replaces the interval.',enum:['value','center','min','max','width']}},['param','min','max']],
   fix_dsl:['Normalize current or candidate DSL without applying.',{source:sourceField},[]],
@@ -25835,6 +25989,23 @@ function run(name,args,{TCL,read,review},reviews,signal) {
     case 'sweep_range': {
       const a=TCL.analyze(source);
       if(!a.ok) return {...invalid('SOURCE_INVALID','source','Resolve the chart diagnostics.'),diagnostics:a.diagnostics};
+      if(name==='what_if'&&('phaseRow' in args||'degrees' in args||'cycleCells' in args)){
+        if(a.mode!=='grid'||Object.keys(args).some(k=>!['phaseRow','degrees','cycleCells'].includes(k)))
+          fail('phaseRow','Use only phaseRow, degrees and optional cycleCells on a Grid chart.');
+        const hits=a.ir.tracks.filter(t=>t.id===args.phaseRow);
+        if(hits.length!==1)fail('phaseRow','Choose one existing Grid row.');
+        const row=hits[0],cycle=args.cycleCells??row.phasePeriod??2;
+        const draft=TCL.editGrid(source,{action:'phase',line:row.line,phase:args.degrees,cycle});
+        if(!draft.ok)return {...invalid('PHASE_INVALID','degrees',draft.message),revision};
+        const chart=TCL.analyze(draft.source);
+        if(!chart.ok)return {...invalid('PHASE_INVALID','degrees',chart.diagnostics[0]?.meaning),revision};
+        const next=chart.ir.tracks.find(t=>t.id===row.id);
+        const times=t=>t.gridSegments.slice(1).map(s=>(s.startCell+(t.offset||0))*chart.ir.stepNs);
+        return {revision,status:'NO_CHECKS',allProved:false,applied:false,parseOk:true,
+          candidate:draft.source,diff:diff(source,draft.source),row:row.id,stepNs:chart.ir.stepNs,
+          cycleCells:cycle,phaseDeg:next.phaseDeg,offsetNs:next.offset*chart.ir.stepNs,
+          beforeNs:times(row),afterNs:times(next),displayExtensionsExcluded:true};
+      }
       const map=inputs(source,a);
       if(name==='sweep_range') return {revision,...sweep(TCL,source,a,map,args)};
       if(args.changes && (args.param||args.value)) fail('changes','Use changes or param and value.');
@@ -26736,13 +26907,14 @@ function parseFormalDsl(source) {
 
     // arrow from <evA> to <evB> [label "..."] [color=#hex]
     if (/^arrow\b/.test(stripped)) {
-      const m = /^arrow\s+from\s+(.+?)\s+to\s+(.+?)(?:\s+label\s+"([^"]*)")?(?:\s+color\s*=\s*(#[0-9a-fA-F]{3,8}))?$/.exec(stripped);
+      const shaped=require('./arrow-shape.cjs').readShape(stripped);
+      const m = !shaped.invalid && /^arrow\s+from\s+(.+?)\s+to\s+(.+?)(?:\s+label\s+"([^"]*)")?(?:\s+color\s*=\s*(#[0-9a-fA-F]{3,8}))?$/.exec(shaped.line);
       if (!m) {
         diagnostics.push(
           makeDiag('PARSE_ARROW', lineNo, 1, raw, 'Invalid arrow syntax.', 'Use: arrow from A.rising to B.start label "EN"')
         );
       } else {
-        arrows.push({ from: m[1].trim(), to: m[2].trim(), label: m[3] || '', color: m[4] || null, line: lineNo });
+        arrows.push({ ...(shaped.shape?{shape:shaped.shape}:{}), from: m[1].trim(), to: m[2].trim(), label: m[3] || '', color: m[4] || null, line: lineNo });
       }
       continue;
     }
@@ -26768,26 +26940,28 @@ function parseFormalDsl(source) {
 
     // note at <evOrTime> on <trackId> : "text"
     if (/^note\b/.test(stripped)) {
-      const m = /^note\s+at\s+(.+?)\s+on\s+([^\s:]+)\s*:\s*"([^"]*)"$/.exec(stripped);
+      const shaped=require('./arrow-shape.cjs').readShape(stripped);
+      const m = !shaped.invalid && /^note\s+at\s+(.+?)\s+on\s+([^\s:]+)\s*:\s*"([^"]*)"$/.exec(shaped.line);
       if (!m) {
         diagnostics.push(
           makeDiag('PARSE_NOTE', lineNo, 1, raw, 'Invalid note syntax.', 'Use: note at PGOOD.rising on PGOOD : "10k Pull-up"')
         );
       } else {
-        notes.push({ atRef: m[1].trim(), trackId: m[2].trim(), text: m[3], line: lineNo });
+        notes.push({ ...(shaped.shape?{shape:shaped.shape}:{}), atRef: m[1].trim(), trackId: m[2].trim(), text: m[3], line: lineNo });
       }
       continue;
     }
 
     // measure <id> from <evA> to <evB> [label "..."]
     if (/^measure\b/.test(stripped)) {
-      const m = /^measure\s+([A-Za-z_][A-Za-z0-9_]*)\s+from\s+(.+?)\s+to\s+(.+?)(?:\s+label\s+"([^"]*)")?$/.exec(stripped);
+      const shaped=require('./arrow-shape.cjs').readShape(stripped);
+      const m = !shaped.invalid && /^measure\s+([A-Za-z_][A-Za-z0-9_]*)\s+from\s+(.+?)\s+to\s+(.+?)(?:\s+label\s+"([^"]*)")?$/.exec(shaped.line);
       if (!m) {
         diagnostics.push(
           makeDiag('PARSE_MEASURE', lineNo, 1, raw, 'Invalid measure syntax.', 'Use: measure t_seq from A.rising to B.start label "t_SEQ"')
         );
       } else {
-        measures.push({ id: m[1], from: m[2].trim(), to: m[3].trim(), label: m[4], line: lineNo });
+        measures.push({ ...(shaped.guide?{guide:shaped.guide}:{}), ...(shaped.shape?{shape:shaped.shape}:{}), id: m[1], from: m[2].trim(), to: m[3].trim(), label: m[4], line: lineNo });
       }
       continue;
     }
@@ -28263,9 +28437,15 @@ function requireInput(ok,message='Invalid waveform values.'){if(!ok)throw Error(
 function drawingItems(source,ir){
   const lines=source.split(/\r?\n/),items=[];
   for(const a of [...ir.arrows,...ir.measures]){
-    const raw=lines[a.line-1];
+    const raw=require('./arrow-shape.cjs').readShape(lines[a.line-1]).line;
     const m=/^(\s*)(arrow|measure\s+\w+)\s+from\s+(\S+)\s+to\s+(\S+?)(?:\s+label\s+"([^"]*)")?(\s*(?:color\s*=\s*#[\da-fA-F]+)?\s*(?:\/\/.*)?)$/.exec(raw);
-    if(m)items.push({line:a.line,kind:'annotation',arrow:m[2]==='arrow',id:a.id||'arrow',from:m[3],to:m[4],label:m[5]||'',indent:m[1],suffix:m[6]});
+    if(m)items.push({line:a.line,kind:'annotation',arrow:m[2]==='arrow',shape:a.shape,guide:a.guide,id:a.id||'arrow',from:m[3],to:m[4],label:m[5]||'',indent:m[1],suffix:m[6]});
+  }
+  for(const n of ir.notes||[]){
+    const raw=require('./arrow-shape.cjs').readShape(lines[n.line-1]).line;
+    const m=/^(\s*note\s+at\s+.+?\s+on\s+\S+)(\s*:\s*)"[^"]*"(\s*(?:\/\/.*)?)$/.exec(raw);
+    if(m)items.push({line:n.line,kind:'annotation',note:true,id:'note',label:n.text,shape:n.shape,
+      from:n.atRef,to:n.trackId,prefix:m[1],separator:m[2],suffix:m[3]});
   }
   for(const t of ir.tracks){
     const line=t.line,head=lines[line-1],indent=head.match(/^\s*/)[0];
@@ -28318,10 +28498,16 @@ function updateDrawing(lines,source,ir,req,{time,literal,visible}){
     }
     const {id,label,from,to}=req;
     requireInput(typeof label==='string'&&!/["\r\n]/.test(label)&&!label.includes('//'),'Use a single line without quotes or //.');
+    const shape=require('./arrow-shape.cjs').shapeText(req.shape??item.shape);
+    requireInput(item.arrow||!shape.includes('curve='),'Only arrows can bend.');
+    if(item.note){
+      lines[line-1]=item.prefix+shape+item.separator+'"'+label+'"'+item.suffix;
+      return;
+    }
     requireInput([from,to].every(v=>typeof v==='string'&&v&&!/[\s"{}]/.test(v)&&!v.includes('//'))&&from!==to,'Choose two distinct endpoints.');
     const arrow=/^\s*arrow\b/.test(lines[line-1]);
     requireInput(arrow||/^[A-Za-z_]\w*$/.test(id)&&!ir.measures.some(m=>m.line!==line&&m.id===id),'Choose a unique measurement name.');
-    lines[line-1]=indent+(arrow?'arrow':'measure '+id)+' from '+from+' to '+to+(label?' label "'+label+'"':'')+item.suffix;
+    lines[line-1]=indent+(arrow?'arrow':'measure '+id)+' from '+from+' to '+to+(arrow?'':require('./arrow-shape.cjs').guideText(req.guide??item.guide))+shape+(label?' label "'+label+'"':'')+item.suffix;
     return;
   }
   requireInput(req.action==='sequence');
@@ -35750,6 +35936,29 @@ function inverse(source,options,analyze,cornerSources) {
 module.exports={gridError,gridInput,inverse,rangeMap,orderSafe,ticks,time};
 
   },
+  "src/render/grid-width.cjs": function(require, module, exports) {
+'use strict';
+
+function estimateTextWidth(text, fontSize) {
+  let w = 0;
+  for (const ch of String(text || '')) {
+    w += ch.charCodeAt(0) > 255 ? fontSize * 1.0 : fontSize * 0.62;
+  }
+  return w;
+}
+
+// One width for the Grid preview and the generated Formal scale.
+function gridWidth(ir){
+  const r=ir.scale.regions[0],span=Math.round((r.endNs-r.startNs)/ir.stepNs);
+  let cell=30;
+  for(const t of ir.tracks)if(t.kind==='bus')for(const s of t.gridSegments){
+    cell=Math.max(cell,Math.ceil((estimateTextWidth(s.label,12)+18)/(s.endCell-s.startCell)));
+  }
+  return Math.max(r.widthPx,span*Math.min(80,cell));
+}
+module.exports={gridWidth,estimateTextWidth};
+
+  },
   "src/render/svg-renderer.cjs": function(require, module, exports) {
 'use strict';
 
@@ -35833,13 +36042,7 @@ function escXml(s) {
     .replace(/"/g, '&quot;');
 }
 
-function estimateTextWidth(text, fontSize) {
-  let w = 0;
-  for (const ch of String(text || '')) {
-    w += ch.charCodeAt(0) > 255 ? fontSize * 1.0 : fontSize * 0.62;
-  }
-  return w;
-}
+const {gridWidth,estimateTextWidth}=require('./grid-width.cjs');
 
 /**
  * Builds a piecewise time-to-X mapper supporting multiple scale regions and time breaks.
@@ -35918,22 +36121,40 @@ function renderTimingSvg(solved, drc, options = {}) {
   let scale=fit ? {...ir.scale,regions:regions.map(r=>({...r,
     widthPx:160+(budget-160*regions.length)*r.widthPx/width}))} : ir.scale;
   const grid=ir.mode==='grid';
-  const busColors=new Map(),legend=new Map();
-  if(grid){
-    const r=regions[0],span=Math.round((r.endNs-r.startNs)/ir.stepNs);
-    let cell=30;
-    for(const t of tracks)if(t.kind==='bus')for(const s of t.gridSegments){
-      if(s.label&&!busColors.has(s.label))busColors.set(s.label,busColors.size);
-      cell=Math.max(cell,Math.ceil((estimateTextWidth(s.label,12)+18)/(s.endCell-s.startCell)));
-    }
-    const widthPx=Math.max(r.widthPx,span*Math.min(80,cell));
-    scale={...scale,regions:[{...r,widthPx}]};
-    for(const t of tracks)if(t.kind==='bus')for(const s of t.gridSegments){
-      const available=(s.endCell-s.startCell)*widthPx/span-16;
-      if(estimateTextWidth(s.label,8.5)>available&&!legend.has(s.label))legend.set(s.label,'#'+(legend.size+1));
+  const phased=grid&&tracks.some(t=>t.offset);
+  const busColors=new Map(),legend=new Map(),narrow=[];
+  if(grid)scale={...scale,regions:[{...regions[0],widthPx:gridWidth(ir)}]};
+  const mapper = createTimeMapper(scale, leftPad);
+  for(const t of tracks)if(t.kind==='bus'){
+    const events=grid?t.events:visibleEvents(t,mapper);
+    for(const [i,e] of events.entries()){
+      if(!e.label||(grid?e.value:e.state)==='Z')continue;
+      const start=grid?e.at.typ:e.typ;
+      const end=grid?e.endAt.typ:events[i+1]?.typ??mapper.layoutRegions.at(-1).endNs;
+      const pixels=mapper.timeToX(end)-mapper.timeToX(start);
+      if(pixels<=0)continue;
+      if(!busColors.has(e.label))busColors.set(e.label,busColors.size);
+      const available=pixels-2*Math.min(5,pixels/3)-6;
+      if(estimateTextWidth(e.label,8.5)<=available)continue;
+      if(!legend.has(e.label))legend.set(e.label,'#'+(legend.size+1));
+      const key=legend.get(e.label);
+      if(estimateTextWidth(key,8.5)>available)narrow.push(key+' · '+t.id+' @ '+exactTimeText(start));
     }
   }
-  const mapper = createTimeMapper(scale, leftPad);
+  const reference=!grid&&!review&&!drc?.results?.some(r=>r.beats?.length)&&
+    (tracks.find(t=>t.kind==='clock')||tracks.find(t=>t.kind==='signal'&&/^(?:clk|clock|sclk|ref|dqs)(?:_?\d+)?$/i.test(t.id)));
+  const ticks=[];
+  if(reference){
+    for(const event of reference.resolvedEvents||[]){
+      if(event.kind!=='rising'||!mapper.layoutRegions.some(r=>event.typ>=r.startNs&&event.typ<=r.endNs))continue;
+      const ref=[event.name,event.preferredRef].find(s=>/\.rising\(\d+\)$/.test(s));
+      if(!ref)continue;
+      const number=ref.match(/\((\d+)\)$/)[1],x=mapper.timeToX(event.typ);
+      if(ticks.length&&x-ticks.at(-1).x<Math.max(28,number.length*8+12))continue;
+      ticks.push({ref,x,number});
+    }
+  }
+  const clockAxis=ticks.length>=2;
   const titleText = ir.title || 'Timing Chart';
   const titleMinWidth = estimateTextWidth(titleText, 15) + 400;
   let totalWidth = Math.max(fit?900:mapper.totalX + rightPad, titleMinWidth);
@@ -35950,12 +36171,12 @@ function renderTimingSvg(solved, drc, options = {}) {
   // Compute Y layout for tracks with generous vertical breathing room
   // Stack distinct captions in the gap above the destination. A join shares one caption.
   const arrows=[...(solved.resolvedArrows||[])],linked=new Set();
+  const edge=(name,cell)=>{
+    const m=/^(.+)(?:@\d+|\.(?:rising|falling)\(\d+\))$/.exec(name);
+    if(m&&tracks.some(t=>t.id===m[1]&&t.kind==='signal'))return {trackId:m[1],name,typ:cell*ir.stepNs};
+  };
   if(grid)for(const item of ir.annotations||[]){
     if(item.kind!=='arrow')continue;
-    const edge=(name,cell)=>{
-      const m=/^(.+)(?:@\d+|\.(?:rising|falling)\(\d+\))$/.exec(name);
-      if(m&&tracks.some(t=>t.id===m[1]&&t.kind==='signal'))return {trackId:m[1],name,typ:cell*ir.stepNs};
-    };
     const fromEvent=edge(item.from,item.a),toEvent=edge(item.to,item.b);
     if(!fromEvent||!toEvent)continue;
     arrows.push({...item,fromEvent,toEvent,label:item.text});
@@ -35975,7 +36196,23 @@ function renderTimingSvg(solved, drc, options = {}) {
       railPoints.get(e.trackId).add(e.typ);
     }
   }
-  let curY = rulerY + (grid?24:14);
+  let curY = rulerY + (grid||clockAxis?24:14);
+  // Keep the ruler fixed. Reserve separate space above the waveforms for
+  // each top dimension, including wrapped text and extra outward padding.
+  const topPositions=new Map();
+  const annotations=ir.annotations||[];
+  const measures=solved.resolvedMeasures||[];
+  function gridLabel(item){
+    const text=item.text+(item.kind==='dimension'?' · '+item.duration:'');
+    const chars=Array.from(text),limit=Math.max(1,Math.floor((totalWidth-60)/16)),lines=[];
+    for(let i=0;i<chars.length;i+=limit)lines.push(chars.slice(i,i+limit).join(''));
+    return lines;
+  }
+  for(const m of [...measures,...annotations])if(m.guide?.position==='top'){
+    const textH=grid?gridLabel(m).length*19:0;
+    topPositions.set(m.line,curY+textH+(grid?6:15)+Math.max(0,m.guide.dy));
+    curY+=textH+34+Math.max(0,-m.guide.dy);
+  }
   const trackLayouts = [];
   let lastGroup = null;
   for (const t of tracks) {
@@ -35995,12 +36232,12 @@ function renderTimingSvg(solved, drc, options = {}) {
 
   const repeatAxis = options.repeatAxis ?? Boolean(review && curY>620);
   const tracksBottomY = curY;
-  const footer=grid&&tracks.length>=8;
+  const footer=(grid||clockAxis&&!repeatAxis)&&tracks.length>=8;
   if(footer)curY+=20;
   if (repeatAxis) curY+=32;
 
   // Separate bottom lanes for Measures and DRC Failure Callouts (never over waveforms!)
-  const measures = solved.resolvedMeasures || [];
+
   const checkRows = (drc && drc.results ? drc.results : []).filter(
     (r) => (r.status === 'FAIL' || (review && options.dimensions!==false && r.status==='PROVED' &&
       (options.dimensions===true || !options.dimensions || options.dimensions===r.name) &&
@@ -36009,56 +36246,48 @@ function renderTimingSvg(solved, drc, options = {}) {
   const measureRowH = 28;
   const dimensions=measures.map(m=>{
     const x1=mapper.timeToX(m.fromEvent.typ),x2=mapper.timeToX(m.toEvent.typ);
-    let label=m.label;
-    if(!label){
-      const {min,max}=differenceRange(m.toEvent,m.fromEvent);
-      const typical=m.toEvent.typ-m.fromEvent.typ;
-      label=(m.fromEvent.annotation||m.toEvent.annotation?'Δt · ':'')+m.id+' · '+(min===max ? formatTimeNs(min) :
-        'min/typ/max '+[min,typical,max].map(n=>formatTimeNs(n)).join(' / '));
-    }
+    const {min,max}=differenceRange(m.toEvent,m.fromEvent);
+    const typical=m.toEvent.typ-m.fromEvent.typ;
+    const measured=min===max?formatTimeNs(min):'min/typ/max '+[min,typical,max].map(n=>formatTimeNs(n)).join(' / ');
+    const name=m.label||((m.fromEvent.annotation||m.toEvent.annotation?'Δt · ':'')+m.id);
+    const label=name.endsWith(' · '+measured)?name:name+' · '+measured;
     // Include both arrowheads and a conservative label box in each occupied span.
     const width=Math.ceil(Array.from(label).length*11.5+14);
     const left=Math.min(x1,x2),right=Math.max(x1,x2);
     let center=(left+right)/2;
     if(right-left<width+22){
-      center=left-width-12>=leftPad && right+width+24>totalWidth?
-        left-12-width/2:right+12+width/2;
+      const gap=right-left<30?25:12;
+      center=left-width-gap>=leftPad && right+width+2*gap>totalWidth?
+        left-gap-width/2:right+gap+width/2;
     }
     const start=Math.min(left-10,center-width/2),end=Math.max(right+10,center+width/2);
     totalWidth=Math.max(totalWidth,Math.ceil(end+12));
-    return {id:m.id,x1,x2,label,width,center,start,end,from:m.fromEvent,to:m.toEvent};
+    return {id:m.id,custom:m.label,guide:m.guide,line:m.line,shape:m.shape,x1,x2,label,width,center,start,end,from:m.fromEvent,to:m.toEvent};
   }).sort((a,b)=>a.start-b.start||a.end-b.end);
   const rowEnds=[];
   for(const d of dimensions){
+    if(topPositions.has(d.line)){d.row=0;continue;}
     const free=rowEnds.findIndex(x=>x+8<=d.start);
     d.row=free<0?rowEnds.length:free;
     rowEnds[d.row]=d.end;
   }
-  const measureBandH=rowEnds.length?rowEnds.length*measureRowH+14:0;
+  const lowerPad=dimensions.reduce((pad,d)=>topPositions.has(d.line)?pad:Math.max(pad,d.guide?.dy||0),0);
+  const measureBandH=rowEnds.length?rowEnds.length*measureRowH+14+lowerPad:0;
   const failRowH = review ? 112 : 28;
   const failBandH = checkRows.length > 0 ? checkRows.length * failRowH + 14 : 0;
   const bottomPad = 22;
-  const annotations=ir.annotations||[];
   const lanes=[];
   let laneY=curY+measureBandH+failBandH;
   for(const item of annotations) {
     if(linked.has(item))continue;
     const x=mapper.timeToX(item.a*ir.stepNs), end=mapper.timeToX(item.b*ir.stepNs);
-    const label=item.text+(item.kind==='dimension'?' · '+item.duration:'');
-    // Conservative em widths also work without browser font metrics (CLI SVG).
-    const lines=[];
-    let line='',width=0;
-    for(const ch of label) {
-      const w=16;
-      if(width+w>totalWidth-60) { lines.push(line); line=''; width=0; }
-      line+=ch;
-      width+=w;
-    }
-    lines.push(line);
+    const lines=gridLabel(item);
     const half=lines.reduce((max,s)=>Math.max(max,Array.from(s).length*8),0);
     const center=Math.min(totalWidth-18-half,Math.max(18+half,(x+end)/2));
-    lanes.push({item,x,end,center,lines,y:laneY+8});
-    laneY+=34+lines.length*19;
+    const above=topPositions.has(item.line);
+    const y=above?topPositions.get(item.line):Math.max(rulerY+18,laneY+8+(item.guide?.dy||0));
+    lanes.push({item,x,end,center,lines,y,above});
+    if(!above)laneY+=34+lines.length*19+Math.max(0,item.guide?.dy||0);
   }
   const legendLines=[];
   for(const [text,key] of legend){
@@ -36069,6 +36298,7 @@ function renderTimingSvg(solved, drc, options = {}) {
     }
     legendLines.push(line);
   }
+  for(const entry of narrow)legendLines.push(entry);
   const totalHeight = laneY + bottomPad+legendLines.length*19;
 
   const regionMeta = escXml(
@@ -36221,6 +36451,16 @@ function renderTimingSvg(solved, drc, options = {}) {
     }
     out.push(`<text x="${nameRightX}" y="${rulerY+14}" font-size="10" text-anchor="end" fill="${theme.muted}">#</text>`);
   }
+  if(clockAxis){
+    const name=reference.id.length>12?reference.id.slice(0,10)+'…':reference.id;
+    out.push(`<g data-clock-axis="${escXml(reference.id)}" fill="${theme.muted}" font-size="10" text-anchor="middle"><text x="${nameRightX}" y="${rulerY+14}" text-anchor="end">${escXml(name)} ↑ typ</text>`);
+    for(const {ref,x,number} of ticks){
+      out.push(`<path data-clock-edge="${escXml(ref)}" d="M${x} ${rulerY+18}V${tracksBottomY}" stroke="${theme.grid}" stroke-dasharray="3 3"/>`);
+      for(const y of [rulerY+14,...(footer?[tracksBottomY+12]:[])])
+        out.push(`<text x="${x}" y="${y}">↑${number}</text>`);
+    }
+    out.push('</g>');
+  }
   const axisLabels=[];
   let previousRegion;
   for (const reg of mapper.layoutRegions) {
@@ -36303,6 +36543,7 @@ function renderTimingSvg(solved, drc, options = {}) {
   }
 
   // Render tracks (and record track layout map for causal arrows & callout notes)
+  const busText=[];
   const trackLayoutMap = new Map();
   for (const item of trackLayouts) {
     if (item.isGroupHeader) {
@@ -36365,11 +36606,15 @@ function renderTimingSvg(solved, drc, options = {}) {
     }
 
     if (t.kind === 'rail') {
-      renderRailTrack(out, t, y0, y1, mapper, theme, fit,railPoints.get(t.id));
+      // Hold the initial voltage to the left of a delayed rail.
+      const first=t.resolvedSegments?.[0],start=mapper.layoutRegions[0].startNs;
+      const rail=phased&&first&&first.t0>start?{...t,resolvedSegments:[
+        {kind:'const',t0:start,t1:first.t0,v0:first.v0,v1:first.v0},...t.resolvedSegments]}:t;
+      renderRailTrack(out, rail, y0, y1, mapper, theme, fit,railPoints.get(t.id));
     } else if (t.kind === 'bus') {
-      renderBusTrack(out, t, y0, y1, mapper, theme, ir.mode,busColors,legend);
+      renderBusTrack(out, phased?displayTrack(out,t,ir):t, y0, y1, mapper, theme, ir.mode,busColors,legend,busText);
     } else {
-      renderDigitalTrack(out, t, y0, y1, mapper, theme, ir.mode);
+      renderDigitalTrack(out, phased?displayTrack(out,t,ir):t, y0, y1, mapper, theme, ir.mode);
     }
   }
 
@@ -36437,13 +36682,46 @@ function renderTimingSvg(solved, drc, options = {}) {
   }
   const printedLabels=new Set(),captions=[],routes=new Map();
   const palette=[theme.threshold,theme.measure,theme.railStroke,theme.clock];
+  // Preserve horizontal tangents at the two signal edges. Move the middle
+  // of a cubic only when another transition or a previous arrow is nearby.
+  const curves=[],captionPlans=[];
+  const bound=(x,lo,hi)=>Math.max(lo,Math.min(hi,x));
+  function curveFor(a,b,shape,slot){
+    const low=Math.min(a.y,b.y),high=Math.max(a.y,b.y);
+    const middle=(a.x+b.x)/2;
+    const avoid=curves.filter(c=>c.low<high&&low<c.high).map(c=>c.middle);
+    for(const l of trackLayouts){
+      if(l.isGroupHeader||l.y<=low||l.y+l.height>=high)continue;
+      for(const e of (grid?l.track.events:l.track.resolvedEvents)||[]){
+        const time=grid?e.at.typ:(e.drive||e).typ;
+        if(Number.isFinite(time)){
+          const x=mapper.timeToX(time);
+          if(Math.abs(x-middle)<120)avoid.push(x);
+        }
+      }
+    }
+    const score=dx=>Math.abs(dx)+avoid.reduce((s,v)=>s+Math.max(0,13-Math.abs(middle+dx-v))*9,0);
+    const offsets=[0,-18,18,-34,34,-50,50,-66,66];
+    const shift=offsets.filter(d=>middle+d>=leftPad&&middle+d<=mapper.totalX).sort((x,y)=>score(x)-score(y))[0]??0;
+    const bend=(b.x<a.x?-1:1)*Math.max(14,Math.abs(b.x-a.x)*.4);
+    const dx=4/3*(shift+(shape?.[0]||0));
+    const dy=4/3*(shape?.[1]||0)+(a.y===b.y?-30-slot*14:0);
+    const p={x:bound(a.x+bend+dx,leftPad,mapper.totalX),y:bound(a.y+dy,rulerY,tracksBottomY)};
+    const q={x:bound(b.x-bend+dx,leftPad,mapper.totalX),y:bound(b.y+dy,rulerY,tracksBottomY)};
+    const at=(k,t)=>a[k]*(1-t)**3+3*p[k]*t*(1-t)**2+3*q[k]*t*t*(1-t)+b[k]*t**3;
+    const points=Array.from({length:41},(_,i)=>({x:at('x',i/40),y:at('y',i/40)}));
+    const xy=v=>v.x.toFixed(1)+','+v.y.toFixed(1);
+    const curve={low,high,middle:at('x',.5),points,d:`M${xy(a)} C${xy(p)} ${xy(q)} ${xy(b)}`};
+    curves.push(curve);
+    return curve;
+  }
   const arrowMarkers=new Map();
   for(const [index,ar] of arrows.entries()){
     const a=endpoint(ar.fromEvent),b=endpoint(ar.toEvent);
     if(!a||!b)continue;
     const {x:x1,y:y1}=a,{x:x2,y:y2}=b;
     const col=print?theme.fg:ar.color||palette[index%palette.length];
-    const dash=print?['6 2','2 2','8 2 2 2','10 3'][index%4]:'5 2';
+    const dash=print?['6 2','2 2','8 2 2 2','10 3'][index%4]:'none';
     if(!arrowMarkers.has(col)){
       const id='tp-head-'+arrowMarkers.size;
       arrowMarkers.set(col,id);
@@ -36451,10 +36729,8 @@ function renderTimingSvg(solved, drc, options = {}) {
     }
     const slot=Math.round((x1+x2)/24), route=routes.get(slot)||0;
     routes.set(slot,route+1);
-    const side=x2<x1?-1:1,offset=(route%2?-1:1)*Math.min(4,Math.ceil(route/2))*13;
-    const bend=side*Math.max(18,Math.abs(x2-x1)*0.4);
-    const lift=ar.fromEvent.trackId===ar.toEvent.trackId?-24-Math.abs(offset):0;
-    const d=`M${x1.toFixed(1)},${y1.toFixed(1)} C${(x1+bend+offset).toFixed(1)},${(y1+lift).toFixed(1)} ${(x2-bend+offset).toFixed(1)},${(y2+lift).toFixed(1)} ${x2.toFixed(1)},${y2.toFixed(1)}`;
+    const curve=curveFor(a,b,ar.shape,route);
+    const d=curve.d;
     out.push(`<g data-arrow="${ar.line}" fill="none" pointer-events="none"><title>${escXml(ar.from+' → '+ar.to)}</title><path d="${d}" stroke="${theme.bg}" stroke-width="4" opacity=".8"/><path d="${d}" stroke="${col}" stroke-width="1.7" stroke-dasharray="${dash}" marker-end="url(#${arrowMarkers.get(col)})"/><circle cx="${x1.toFixed(1)}" cy="${y1.toFixed(1)}" r="3" fill="${col}"/></g>`);
     if(!ar.label)continue;
     const l=trackLayoutMap.get(ar.toEvent.trackId),key=captionKey(ar);
@@ -36463,8 +36739,19 @@ function renderTimingSvg(solved, drc, options = {}) {
     printedLabels.add(rows.get(key)+'/'+l.y0);
     const sample=print?30:0;
     const w=Math.ceil(estimateTextWidth(ar.label,12)+16+sample);
-    const left=Math.max(leftPad,Math.min(totalWidth-w-6,(x1+x2-w)/2));
     const top=l.y0-21*(rows.get(key)+1);
+    captionPlans.push({ar,w,sample,top,col,dash,curve});
+  }
+  for(const plan of captionPlans){
+    const {ar,w,sample,col,dash,curve}=plan;
+    const top=bound(plan.top+(ar.shape?.[3]||0),3,totalHeight-21);
+    const near=c=>c.points.filter(p=>p.y>=plan.top-3&&p.y<=plan.top+21).map(p=>p.x);
+    const obstacles=curves.flatMap(near);
+    const anchor=curve.middle;
+    const choices=[anchor-w/2,...obstacles.flatMap(x=>[x+8,x-w-8]),leftPad,totalWidth-w-6];
+    const open=x=>x>=leftPad&&x+w<=totalWidth-6&&obstacles.every(v=>v<x-4||v>x+w+4);
+    const nearest=choices.filter(open).sort((a,b)=>Math.abs(a+w/2-anchor)-Math.abs(b+w/2-anchor))[0];
+    const left=bound((nearest??anchor-w/2)+(ar.shape?.[2]||0),5,totalWidth-w-5);
     captions.push(`<g data-arrow-label="${ar.line}" pointer-events="none"><rect x="${left}" y="${top}" width="${w}" height="18" rx="4" fill="${theme.bg}" stroke="${col}"/>${print?`<path d="M${left+5} ${top+9}h28" stroke="${col}" stroke-width="1.7" stroke-dasharray="${dash}"/>`:''}<text x="${left+(w+sample)/2}" y="${top+13}" font-size="11" text-anchor="middle" fill="${theme.fg}">${escXml(ar.label)}</text></g>`);
   }
   for(const caption of captions)out.push(caption);
@@ -36480,8 +36767,9 @@ function renderTimingSvg(solved, drc, options = {}) {
     const nx = mapper.timeToX(nt.atNs);
     const ny = tl.y0 - 2;
     const tw = Math.ceil(estimateTextWidth(nt.text, 9.5) + 12);
-    const boxX = Math.min(mapper.totalX - tw - 4, Math.max(leftPad + 4, nx + 6));
-    const boxY = ny - 15;
+    const boxX = bound(Math.min(mapper.totalX-tw-4,nx+6)+(nt.shape?.[2]||0),4,totalWidth-tw-4);
+    const boxY = bound(ny-15+(nt.shape?.[3]||0),4,totalHeight-19);
+    if(nt.shape)out.push(`<path d="M${nx} ${tl.y0+3}L${boxX+tw/2} ${boxY+8}" stroke="${theme.measure}" fill="none"/>`);
     out.push(`  <circle cx="${nx.toFixed(1)}" cy="${(tl.y0 + 3).toFixed(1)}" r="2.5" fill="${theme.measure}"/>`);
     out.push(
       `  <rect x="${boxX.toFixed(1)}" y="${boxY.toFixed(1)}" width="${tw}" height="15" rx="4" fill="${theme.bg}" fill-opacity="0.96" stroke="${theme.measure}" stroke-width="0.8"/>`
@@ -36491,29 +36779,52 @@ function renderTimingSvg(solved, drc, options = {}) {
     );
   }
 
+  // Marker dots denote resolved endpoints only. Numeric cell references
+  // have no owning track, so their guides end at the ruler without a dot.
+  function guideLine(x,point,y,guide,color){
+    const style=guide?.style||'dashed';
+    if(style==='none')return;
+    const anchor=point?.y??rulerY;
+    const dash=style==='dashed'?' stroke-dasharray="3 3"':'';
+    // Rows and their label boxes are already ordered from top to bottom.
+    const start=Math.min(anchor,y),end=Math.max(anchor,y),segments=[];
+    let cursor=start;
+    for(const box of busText){
+      if(Math.abs(box.x-x)>box.half||box.bottom<=cursor||box.top>=end)continue;
+      if(box.top>cursor)segments.push([cursor,box.top]);
+      cursor=box.bottom;
+    }
+    if(cursor<end)segments.push([cursor,end]);
+    out.push(`<g data-extension="${style}" data-x="${x}" data-anchor="${anchor}" data-y="${y}" stroke="${color}" stroke-width="1.15"${dash} stroke-opacity=".8">`);
+    for(const [lo,hi] of segments)out.push(`<line x1="${x}" y1="${lo}" x2="${x}" y2="${hi}"/>`);
+    out.push('</g>');
+    if(point)out.push(`<circle data-measure-point="" cx="${x}" cy="${anchor}" r="3.2" fill="${color}" stroke="${theme.bg}" stroke-width="1"/>`);
+  }
   // Helper to draw a clean non-overlapping dimension arrow with background halo
   function drawDimensionRow(y, xA, xB, labelText, color, markerId, placement) {
+    const a=placement&&endpoint(placement.from),b=placement&&endpoint(placement.to);
+    if(a)xA=a.x;
+    if(b)xB=b.x;
     const leftX = Math.min(xA, xB);
     const rightX = Math.max(xA, xB);
     const spanPx = rightX - leftX;
+    guideLine(xA,a,y,placement?.guide,color);
+    guideLine(xB,b,y,placement?.guide,color);
 
-    // Subtle vertical extension lines from ruler down to the dimension row
-    out.push(
-      `  <line x1="${xA.toFixed(1)}" y1="${placement?endpoint(placement.from)?.y??rulerY:rulerY}" x2="${xA.toFixed(1)}" y2="${(y + 5).toFixed(1)}" stroke="${color}" stroke-width="0.85" stroke-dasharray="2,3" stroke-opacity="0.55"/>`
-    );
-    out.push(
-      `  <line x1="${xB.toFixed(1)}" y1="${placement?endpoint(placement.to)?.y??rulerY:rulerY}" x2="${xB.toFixed(1)}" y2="${(y + 5).toFixed(1)}" stroke="${color}" stroke-width="0.85" stroke-dasharray="2,3" stroke-opacity="0.55"/>`
-    );
-
-    // Arrow line
-    out.push(
+    // Leave the full span clear for narrow measurements.
+    if(placement&&spanPx<30){
+      out.push(`<path data-dimension-heads="outside" d="M${leftX} ${y-7}v14 M${rightX} ${y-7}v14 M${leftX-18} ${y}H${rightX+18}" stroke="${color}" fill="none"/><path d="M${leftX} ${y}l-7 -3v6z M${rightX} ${y}l7 -3v6z" fill="${color}"/>`);
+    }else out.push(
       `  <line x1="${leftX.toFixed(1)}" y1="${y.toFixed(1)}" x2="${rightX.toFixed(1)}" y2="${y.toFixed(1)}" stroke="${color}" stroke-width="1.5" marker-start="url(#${markerId})" marker-end="url(#${markerId})"/>`
     );
 
     // Label pill: center inside span if it fits cleanly, otherwise place neatly to the right (or left)
     const textW = placement?.width ?? Math.ceil(estimateTextWidth(labelText, 10.5) + 12);
     let labelCenterX;
-    if(placement) labelCenterX=placement.center;
+    if(placement){
+      labelCenterX=bound(placement.center+(placement.shape?.[2]||0),textW/2+4,totalWidth-textW/2-4);
+      y=bound(y+(placement.shape?.[3]||0),12,totalHeight-12);
+    }
     else if (spanPx >= textW + 22) {
       labelCenterX = (leftX + rightX) / 2;
     } else if (rightX + textW + 14 < totalWidth - 8) {
@@ -36525,8 +36836,9 @@ function renderTimingSvg(solved, drc, options = {}) {
     out.push(
       `  <rect x="${(labelCenterX - textW / 2).toFixed(1)}" y="${(y - 9).toFixed(1)}" width="${textW}" height="17" rx="4" fill="${theme.bg}" fill-opacity="0.96" stroke="${color}" stroke-opacity="0.35" stroke-width="0.8"/>`
     );
+    const text=placement?.custom?'<tspan>'+escXml(placement.custom)+'</tspan>'+escXml(labelText.slice(placement.custom.length)):escXml(labelText);
     out.push(
-      `  <text x="${labelCenterX.toFixed(1)}" y="${(y + 3.5).toFixed(1)}" text-anchor="middle" font-size="10.5" font-weight="600" fill="${color}">${escXml(labelText)}</text>`
+      `  <text x="${labelCenterX.toFixed(1)}" y="${(y + 3.5).toFixed(1)}" text-anchor="middle" font-size="10.5" font-weight="600" fill="${color}">${text}</text>`
     );
   }
 
@@ -36534,10 +36846,11 @@ function renderTimingSvg(solved, drc, options = {}) {
   let rowY = curY + 20;
   for(const d of dimensions){
     out.push(`  <g data-measure="${escXml(d.id)}" data-lane="${d.row}">`);
-    drawDimensionRow(rowY+d.row*measureRowH,d.x1,d.x2,d.label,theme.measure,'tcl-arrow',d);
+    const y=topPositions.get(d.line)??Math.max(rulerY+16,rowY+d.row*measureRowH+(d.guide?.dy||0));
+    drawDimensionRow(y,d.x1,d.x2,d.label,theme.measure,'tcl-arrow',d);
     out.push('  </g>');
   }
-  rowY+=rowEnds.length*measureRowH;
+  rowY+=rowEnds.length*measureRowH+lowerPad;
 
   // Bottom lane 2: DRC Violation callouts (dedicated lane, never overlapping waveforms!)
   if (checkRows.length > 0) {
@@ -36625,18 +36938,29 @@ function renderTimingSvg(solved, drc, options = {}) {
     out.push('  </g>');
   }
 
-  for(const {item,x,end,center,lines,y} of lanes) {
-    const ink=theme.fg;
+  for(const {item,x,end,center,lines,y,above} of lanes) {
+    const ink=item.kind==='dimension'?theme.measure:theme.fg;
+    const half=Math.max(...lines.map(line=>Array.from(line).length*8));
+    const labelX=bound(center+(item.shape?.[2]||0),half+6,totalWidth-half-6);
+    const labelY=bound((above?y-6-(lines.length-1)*19:y+33)+(item.shape?.[3]||0),16,totalHeight-8-(lines.length-1)*19);
     out.push(`  <g data-grid-label="${item.line}" fill="${ink}" font-family="'Noto Sans CJK JP','Yu Gothic',Meiryo,sans-serif" font-size="13" text-anchor="middle">`);
+    if(item.kind==='dimension'){
+      for(const [ref,cell,px] of [[item.from,item.a,x],[item.to,item.b,end]]){
+        const ev=edge(ref,cell);
+        guideLine(px,ev&&endpoint(ev),y+9,item.guide,ink);
+      }
+    }
     if(item.kind==='note') {
-      out.push(`    <circle cx="${x}" cy="${y}" r="3"/><path d="M${x} ${y}v7 L${center} ${y+16}" stroke="${ink}" fill="none"/>`);
+      out.push(`    <circle cx="${x}" cy="${y}" r="3"/><path d="M${x} ${y}v7 L${labelX} ${labelY-17}" stroke="${ink}" fill="none"/>`);
     } else {
       out.push(`    <path d="M${x} ${y}v17 M${end} ${y}v17 M${x} ${y+9}H${end}" stroke="${ink}" fill="none"/>`);
-      if(item.kind==='dimension') out.push(`    <path d="M${x} ${y+9}l8 -4v8z M${end} ${y+9}l-8 -4v8z"/>`);
+      if(item.kind==='dimension'&&end-x<30){
+        out.push(`    <path data-dimension-heads="outside" d="M${x-18} ${y+9}H${x} M${end} ${y+9}h18" stroke="${ink}"/><path d="M${x} ${y+9}l-7 -3v6z M${end} ${y+9}l7 -3v6z"/>`);
+      }else if(item.kind==='dimension') out.push(`    <path d="M${x} ${y+9}l8 -4v8z M${end} ${y+9}l-8 -4v8z"/>`);
       else if(item.kind==='arrow')out.push(`    <path d="M${end} ${y+9}l-8 -4v8z"/>`);
       else out.push(`    <path d="M${x+1} ${y+6}H${end-1}" stroke="${print?theme.fg:item.color}" stroke-width="5"/>`);
     }
-    lines.forEach((s,i)=>out.push(`    <text x="${center}" y="${y+33+i*19}">${escXml(s)}</text>`));
+    lines.forEach((s,i)=>out.push(`    <text x="${labelX}" y="${labelY+i*19}">${escXml(s)}</text>`));
     out.push('  </g>');
   }
   legendLines.forEach((s,i)=>out.push(`<text data-grid-key="${i}" x="18" y="${laneY+16+i*19}" font-size="12" fill="${theme.fg}">${escXml(s)}</text>`));
@@ -36753,6 +37077,67 @@ function visibleEvents(track,mapper) {
   return visible;
 }
 
+// Drawing only. Never feed synthesized edges to the solver, hit testing or exports.
+function phaseExtensions(track,ir) {
+  const segments=track.gridSegments;
+  if(!segments?.length||track.kind==='rail')return [];
+  const offset=track.offset||0,n=segments.at(-1).endCell;
+  const {startNs,endNs}=ir.scale.regions[0];
+  const lo=Math.round(startNs/ir.stepNs)-offset,hi=Math.round(endNs/ir.stepNs)-offset;
+  if(lo>=0&&hi<=n)return [];
+  // Two complete, identical binary cycles, including partial cycles at the edges.
+  // Use the actual transitions, not the phase reference period (which may differ).
+  const p=segments.length>=4?segments[3].startCell-segments[1].startCell:0;
+  let pattern;
+  if(track.kind==='signal'&&p>0&&2*p<=n&&segments.every(s=>['L','H'].includes(s.state))){
+    const levels=new Array(n);
+    for(const s of segments)levels.fill(s.state,s.startCell,s.endCell);
+    if(levels.every((v,i)=>v===levels[i%p]))pattern=levels;
+  }
+  const parts=[];
+  function extend(start,end,edge,left){
+    if(end<=start||edge.state==='NONE')return;
+    const levels=[];
+    if(pattern){
+      for(let i=Math.floor(start);i<end;i++){
+        const state=pattern[((i%p)+p)%p];
+        if(levels.at(-1)?.state!==state)levels.push({at:Math.max(start,i),state});
+      }
+    }else levels.push({at:start,state:edge.state});
+    const ns=cell=>(cell+offset)*ir.stepNs;
+    parts.push({start:ns(start),end:ns(end),left,periodic:!!pattern,
+      levels:levels.map(l=>({at:ns(l.at),state:l.state}))});
+  }
+  extend(lo,0,segments[0],true);
+  extend(n,hi,segments.at(-1),false);
+  return parts;
+}
+
+// Render one continuous path for real and inferred cells. A held bus keeps its
+// original polygon and label, even if both sides are extended.
+function displayTrack(out,track,ir){
+  const parts=phaseExtensions(track,ir);
+  if(!parts.length)return track;
+  const events=track.events.slice();
+  for(const {start,end,left,periodic,levels} of parts){
+    out.push(`<desc data-grid-fill="${periodic?'periodic':'hold'}" data-row="${escXml(track.id)}" data-start="${start}" data-end="${end}">Display extension only · 表示用補完</desc>`);
+    const index=left?0:events.length-1,edge=events[index];
+    if(!periodic){
+      events[index]=left?{...edge,at:{typ:start}}:{...edge,endAt:{typ:end}};
+      continue;
+    }
+    const extra=levels.map((l,i)=>({value:l.state,at:{typ:l.at},endAt:{typ:levels[i+1]?.at??end}}));
+    if(left){
+      if(extra.at(-1).value===edge.value)events[0]={...edge,at:extra.pop().at};
+      events.unshift(...extra);
+    }else{
+      if(extra[0].value===edge.value)events[index]={...edge,endAt:extra.shift().endAt};
+      events.push(...extra);
+    }
+  }
+  return {...track,events};
+}
+
 function renderDigitalTrack(out, track, y0, y1, mapper, theme, mode) {
   const yH = y0 + 2;
   const yL = y1 - 2;
@@ -36806,7 +37191,7 @@ function renderDigitalTrack(out, track, y0, y1, mapper, theme, mode) {
       const tx = Math.min(x1, x0 + (mode==='grid'?2:slewPx));
       pathParts.push(`L${tx.toFixed(1)},${y.toFixed(1)}`);
     }
-    const stop=mode==='grid'&&next&&next.value!=='NONE'?x1-2:x1;
+    const stop=mode==='grid'&&next&&next.value!=='NONE'?Math.max(x0,x1-2):x1;
     pathParts.push(`H${stop.toFixed(1)}`);
     prevLevel = lvl;
   }
@@ -36818,7 +37203,7 @@ function renderDigitalTrack(out, track, y0, y1, mapper, theme, mode) {
   }
 }
 
-function renderBusTrack(out, track, y0, y1, mapper, theme, mode,busColors,legend) {
+function renderBusTrack(out, track, y0, y1, mapper, theme, mode,busColors,legend,busText) {
   const yTop = y0 + 2;
   const yBot = y1 - 2;
   const yMid = (yTop + yBot) / 2;
@@ -36863,14 +37248,15 @@ function renderBusTrack(out, track, y0, y1, mapper, theme, mode,busColors,legend
     const strokeCol = theme===THEMES.Datasheet?theme.fg:ev.color || (state === 'TA' ? theme.threshold : theme.busStroke);
     const colors=theme===THEMES.Dark?['#193c52','#3f315c','#204539','#503822','#502c41']:
       ['#dbeafe','#ede9fe','#ccfbeb','#fef3c7','#fce7f3'];
-    const tint=mode==='grid'&&label&&theme!==THEMES.Datasheet&&theme!==THEMES.Classic?
+    const tint=busColors.has(original)&&label&&theme!==THEMES.Datasheet&&theme!==THEMES.Classic?
       colors[busColors.get(original)%colors.length]:theme.busFill;
     const fill = isUnknown || state === 'TA' ? 'url(#tcl-hatch)' : ev.color ? (theme===THEMES.Datasheet?theme.fg:ev.color) : tint;
     const fillOpacity = ev.color && !isUnknown && state !== 'TA' ? ' fill-opacity="0.16"' : '';
     const width=Math.max(0,x1-x0-bL-bR-6);
-    const size=mode==='grid'&&estimateTextWidth(label,12)<=width?12:estimateTextWidth(label,11)<=width?11:8.5;
+    const size=estimateTextWidth(label,12)<=width?12:estimateTextWidth(label,11)<=width?11:8.5;
     let shown=label;
-    if(estimateTextWidth(label,size)>width) {
+    if(legend.has(original)&&estimateTextWidth(label,size)>width)shown='';
+    else if(estimateTextWidth(label,size)>width) {
       shown='';
       for(const ch of label) {
         if(estimateTextWidth(shown+ch+'…',size)>width) break;
@@ -36882,6 +37268,7 @@ function renderBusTrack(out, track, y0, y1, mapper, theme, mode,busColors,legend
     out.push('  <polygon points="'+pts+'" fill="'+fill+'"'+fillOpacity+' stroke="'+strokeCol+'" stroke-width="1.5">'+title+'</polygon>');
     if(shown) {
       const length=Math.min(width,estimateTextWidth(shown,size));
+      busText.push({x:(x0+x1)/2,half:length/2+3,top:yMid-size*.65,bottom:yMid+size*.65});
       out.push('  <text x="'+((x0+x1)/2).toFixed(1)+'" y="'+(yMid+size*0.35).toFixed(1)+
         '" text-anchor="middle" textLength="'+length+'" lengthAdjust="spacingAndGlyphs" font-size="'+size+
         '" font-weight="600" fill="'+theme.fg+'">'+escXml(shown)+'</text>');
@@ -40669,9 +41056,9 @@ function install({TCL,editor,current,review,operation}){
     error.textContent='';fields.replaceChildren();
     by('drawing-delete').hidden=item.kind!=='annotation';
     if(item.kind==='annotation'){
-      const id=item.arrow?null:input(fields,'Measurement name',item.id);
+      const id=item.arrow||item.note?null:input(fields,'Measurement name',item.id);
       const label=input(fields,'Display label',item.label);
-      const endpoints=['from','to'].map(key=>{
+      const endpoints=item.note?[]:['from','to'].map(key=>{
         const group=el(fields,'fieldset');
         el(group,'legend',key==='from'?'Start point':'End point');
         const point=/^point\(([^,]+),([^,]+?)(?:,([\d.]+)%)?\)$/.exec(item[key]);
@@ -40688,9 +41075,11 @@ function install({TCL,editor,current,review,operation}){
         mode.onchange();
         return ()=>mode.selectedIndex===0?field.value.trim():'point('+time.value.trim()+','+track.value+(height.value.trim()?','+height.value.trim()+'%':'')+')';
       });
-      el(fields,'p','Leave the label empty for automatic measurement.');
-      return ()=>({action:'annotate',line:item.line,id:id?.value.trim(),label:label.value,
-        from:endpoints[0](),to:endpoints[1]()});
+      const guide=!item.arrow&&!item.note?require('./arrow-controls.cjs').dimensionControls(fields,item.guide,()=>fields.oninput?.()):null;
+      const shape=require('./arrow-controls.cjs').controls(fields,item.shape,()=>fields.oninput?.(),item.arrow);
+      if(!item.arrow&&!item.note)el(fields,'p','Leave the label empty for automatic measurement.');
+      return ()=>({action:'annotate',guide:guide?.read(),shape:shape?.(),line:item.line,id:id?.value.trim(),label:label.value,
+        from:endpoints[0]?.(),to:endpoints[1]?.()});
     }
     const rail=item.kind==='rail',clock=item.kind==='clock';
     const init=clock?null:input(fields,rail?'Start voltage (V)':'Initial level',item.initial,rail?null:['L','H']);
@@ -40736,6 +41125,16 @@ function install({TCL,editor,current,review,operation}){
       error.textContent='';
       if(!item){error.textContent='No supported items. Add a waveform first.';return;}
       const read=render(item,analysis.solved.resolvedTracks);
+      fields.oninput=null;
+      if(item.kind==='annotation'){
+        const chart=el(fields,'div');chart.id='drawing-curve-preview';
+        const redraw=()=>{
+          const proposal=TCL.editWaveform(source,read());
+          chart.innerHTML=proposal.ok?TCL.renderSvg(proposal.source).svg||'':'';
+        };
+        fields.oninput=e=>{if(!e||e.target.type!=='range')redraw();};
+        redraw();
+      }
       const preview=remove=>{
         error.textContent='';
         const accept=gate.begin();
