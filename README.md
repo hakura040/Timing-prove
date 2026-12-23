@@ -2,6 +2,8 @@
 
 **[▶ Playground を今すぐ試す](https://hakura040.github.io/Timing-prove/#play)**　·　**[▶ Try Playground in English](https://hakura040.github.io/Timing-prove/?lang=en#play)**
 
+[電源の起動と遮断を検査](https://hakura040.github.io/Timing-prove/?sample=power-cycle#play) · [Check power-up and shutdown](https://hakura040.github.io/Timing-prove/?lang=en&sample=power-cycle#play)
+
 [WaveDrom 変換後の検査を試す](https://hakura040.github.io/Timing-prove/?sample=wavedrom-setup#play) · [Try a converted WaveDrom check](https://hakura040.github.io/Timing-prove/?lang=en&sample=wavedrom-setup#play)
 
 [波形の間に制約を表示](https://hakura040.github.io/Timing-prove/?sample=check-ranges#play) · [See check intervals](https://hakura040.github.io/Timing-prove/?lang=en&sample=check-ranges#play)

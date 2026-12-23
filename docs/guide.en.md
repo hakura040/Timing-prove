@@ -169,3 +169,23 @@ To reproduce the import, save the [JSON5 source](../examples/wavedrom-setup.json
 The example shifts the origin by 5 ns to preserve the first clock edge. Check the valid windows in the comments, unused labels and excluded rows. Freehand paths and annotations do not establish timing constraints. Confirm the actual cycle and omitted durations. A draft without checks reports NO_CHECKS.
 
 `node download/timing-prove.cjs import-wavedrom examples/wavedrom-setup.json5 --cycle 10ns > draft.tpp`
+
+## Check power-up and shutdown separately
+
+[Try the power cycle](https://hakura040.github.io/Timing-prove/?lang=en&sample=power-cycle#play). Count voltage assignments in source order starting at one, skipping the initial constant.
+
+```tpp
+check "Core ON" : monotonic(CORE, rising, transition=1)
+check "Core OFF" : monotonic(CORE, falling, transition=2)
+```
+
+Use `transition=1..2` for a two-stage rise including the join. Omitting the selector checks the whole rail. Measure any ringing that the model does not include.
+
+## Waveform editor
+
+- Choose New group under Add waveform to create the group and its first waveform together.
+- Drag an edge and adjust the target time and step size. The chart shows your draft. Apply changes before saving or exporting.
+- Right-click an arrow and drag the blue handle, curve or label in the main chart. Fine-tune the offsets in the editor.
+- Select From or To in a check detail to highlight both tracks at typical times. Worst-case times can differ.
+- AI sync follows changes to a selected local .tpp or an .svg with embedded source. Save local edits before reloading. If the file does not respond within eight seconds, reload or disconnect and use Open.
+- After importing a TimingDesigner file, review the missing inputs and supply actual limits before verification.
