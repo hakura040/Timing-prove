@@ -159,3 +159,13 @@ Supported checks with visible endpoints include event differences, ordering, set
 In Grid, select cells to invert or repeat them, or drag the left edge or a whole pulse. In Formal, double-click a fixed-time signal to insert a transition, or enable **Move pulse** to preserve width. Box select several edges to move or align them together. **Snap to edges** targets another signal. Hold Alt to bypass snapping. Choose **Ramp duration** or **Ramp voltage** and drag a green endpoint horizontally or vertically.
 
 The WebMCP tool `draft_datasheet` creates an unapproved chart from cited part rules and pin connections in JSON. Search **Find tools** for **datasheet**. A user-selected assistant reads the PDF. Check citations and operating conditions and replace example waveforms and thresholds before using the results.
+
+## 13. Check a WaveDrom waveform
+
+[Open the converted example in Playground](https://hakura040.github.io/Timing-prove/?lang=en&sample=wavedrom-setup#play). D rises at 10 ns and the second rising edge of CLK is at 15 ns. Change the limit on the check line from 5ns to 6ns and select Verify. The result changes from PROVED to FAIL.
+
+To reproduce the import, save the [JSON5 source](../examples/wavedrom-setup.json5) and drop it into the [waveform editor](https://hakura040.github.io/Timing-prove/download/Timing-prove.html). Review the Grid drawing and select Convert to Formal. Enter the base cycle, 10ns in this example. Select D.rising(1) as Start and CLK.rising(2) as End. Enter 5ns as Limit and apply.
+
+The example shifts the origin by 5 ns to preserve the first clock edge. Check the valid windows in the comments, unused labels and excluded rows. Freehand paths and annotations do not establish timing constraints. Confirm the actual cycle and omitted durations. A draft without checks reports NO_CHECKS.
+
+`node download/timing-prove.cjs import-wavedrom examples/wavedrom-setup.json5 --cycle 10ns > draft.tpp`

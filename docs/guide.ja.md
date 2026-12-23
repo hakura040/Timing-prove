@@ -159,3 +159,13 @@ Formal の ↑ typ は基準クロックの実際の立ち上がり番号です�
 Grid では範囲選択で反転・繰り返し、左端のエッジ移動とパルス移動ができます。Formal では固定時刻の信号をダブルクリックしてエッジを挿入したり、パルスの幅を保ちながら移動したりできます。複数の点を囲んで選択し、一括移動や整列をプレビューできます。「エッジに吸着」で別信号の時刻に合わせ、Alt で解除します。直線ランプの緑の終点は「ランプ時間」で横、「ランプ電圧」で縦に調整します。
 
 WebMCP の `draft_datasheet` は出典を含む部品規格とピン接続の JSON から未承認の原稿を作成します。「機能を探す」で「データシート」を検索してください。PDF の読解は利用者が選ぶ AI が行います。引用と適用条件を確認し、仮の波形としきい値を実設計の入力に置き換えてください。
+
+## 13. WaveDrom の波形を検査する
+
+[Playground で変換済みの例を開く](https://hakura040.github.io/Timing-prove/?sample=wavedrom-setup#play) と、D の立ち上がりは 10 ns、CLK の2回目の立ち上がりは 15 ns です。check 行の下限を 5ns から 6ns に変えて「検証する」を押すと、PROVED から FAIL に変わります。
+
+自分で変換するには [JSON5 原稿](../examples/wavedrom-setup.json5) を保存して、[波形エディタ](https://hakura040.github.io/Timing-prove/download/Timing-prove.html) にドロップします。Grid で図を確認し、「詳細（Formal）に変換」で基準周期を入力します。この例は 10ns です。開始に D.rising(1)、終了に CLK.rising(2)、下限に 5ns を指定して適用します。
+
+先頭クロックの初期値を表すため、この例では原点を 5 ns ずらしています。各行の有効範囲はコメントの windows に記録されます。未割当データと除外行を確認してください。自由曲線や注釈は検査対象外です。実際の周期や省略時間を確認し、制約を追加するまで結果は NO_CHECKS です。
+
+`node download/timing-prove.cjs import-wavedrom examples/wavedrom-setup.json5 --cycle 10ns > draft.tpp`
