@@ -125,3 +125,7 @@ Open the [waveform editor](https://hakura040.github.io/Timing-prove/download/Tim
 2. For a power ramp, set both voltages, start time and duration. An optional threshold between the two voltages creates an OK crossing. Set period and duty cycle for clocks, or initial level and width for pulses.
 3. Select Arrow or Measure and pick two points. Blue handles follow events when you edit the waveform. Other points keep their times. Check Free height or hold Shift to set the vertical position within a row. Dimensions are annotations. Add a check to verify a requirement.
 4. Hold Ctrl or ⌘ and scroll over the chart to zoom. On touchscreens, drag a handle horizontally, review the proposed change and apply it. Start scrolling away from handles. Tap ↶ to undo.
+
+## 9. Adjust Grid phase
+
+[Try four clocks](https://hakura040.github.io/Timing-prove/?sample=grid-phase#play). In the full editor, choose Edit Grid → Operation → Row phase. Preview the row, degrees and cells per cycle before applying. In DSL, `@phase CLK90 90` delays the row by 5 ns at 10 ns per cell and the default two cells per cycle. `@phase CLK90 -22.5 4` advances it by 2.5 ns on a four-cell cycle. Drag cells to edit and choose named edges for arrows that follow edits. Grid draws diagrams only. Convert to Formal and add checks to verify timing.

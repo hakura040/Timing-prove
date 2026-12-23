@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none';style-src 'sha256-971pnpoZpNUqwQBKz2Ai6yc2okGlVQorg7bJyPuryZ4=';script-src 'sha256-FKgGkTGZwdxjcDUAKdKyYGu78QPQf2OGMYqDflMa+4k=' 'sha256-xEOOFWbjg58MGJoXU92rQq4KEdKxsxRd/11fLxniCrQ=' 'sha256-LTyfjdaBS+0GV5m/nXPqoT+UVGmbXF/fZvSqX+H0W/I=';img-src data: blob:;media-src 'self';base-uri 'none';form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none';style-src 'sha256-971pnpoZpNUqwQBKz2Ai6yc2okGlVQorg7bJyPuryZ4=';script-src 'sha256-Ai97PLU0B0yqTwV+feD/uUF1zzexk+SB8pCHQmLbxrk=' 'sha256-W92ZBbEU9MLBis6fczh2N2JbK+VuPAzqzaU+8u29UqQ=' 'sha256-LTyfjdaBS+0GV5m/nXPqoT+UVGmbXF/fZvSqX+H0W/I=';img-src data: blob:;media-src 'self';base-uri 'none';form-action 'none'">
 <title>Timing-prove · タイミング検証 / Timing verification</title>
 <link rel="icon" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA0MCA0MCI+PHJlY3Qgd2lkdGg9IjQwIiBoZWlnaHQ9IjQwIiByeD0iMTEiIGZpbGw9IiMzNTM5ZWQiLz48cGF0aCBkPSJNNiAyNmg3VjEzaDEwdjEzaDVsNi0xMSIgc3Ryb2tlPSJ3aGl0ZSIgZmlsbD0ibm9uZSIgc3Ryb2tlLXdpZHRoPSIzLjIiIHN0cm9rZS1saW5lam9pbj0icm91bmQiLz48L3N2Zz4K">
 <style>:root{--blue:#3539ed;--ink:#121930;--muted:#4d5b74;--border:#d9deea;--paper:#f6f8fc;font:16px/1.7 Inter,"Helvetica Neue",Arial,"Hiragino Kaku Gothic ProN","Noto Sans CJK JP",sans-serif;color:var(--ink);scroll-padding-top:22px}
@@ -132,7 +132,7 @@ footer strong{margin-right:auto}
 <h2 data-en="Edit a timing chart">波形を編集して検証</h2>
 <p data-en="Try changing 15ns to 21ns under DATA, then run the check. The example below is independent of the slider.">DATA の 15ns を 21ns に変えて検証してみましょう。上のスライダーとは独立して操作できます。</p>
 <div class="row tools">
-<label for="sample" data-en="Example">サンプル</label><select id="sample"><option value="setup">Setup</option><option value="i2c">I²C</option><option value="adc">SAR ADC</option><option value="pmic-reset">PMIC / Reset</option><option value="power-enable">Power enable</option></select>
+<label for="sample" data-en="Example">サンプル</label><select id="sample"><option value="grid-phase" data-en="Grid · Clock phase">Grid · クロック位相</option><option value="setup" selected>Setup</option><option value="i2c">I²C</option><option value="adc">SAR ADC</option><option value="pmic-reset">PMIC / Reset</option><option value="power-enable">Power enable</option></select>
 <button id="reset" data-en="Reset">初期化</button>
 <button id="run" class="btn blue"><span>▶</span> <span data-en="Verify">検証する</span></button>
 </div>
@@ -20419,7 +20419,7 @@ module.exports={sampleCurve};
   "src/dsl/grid-parser.cjs": function(require, module, exports) {
 'use strict';
 
-const { parseTimeToNs, makeDiag } = require('../ir/units.cjs');
+const { parseTimeToNs, scaledDecimal, makeDiag } = require('../ir/units.cjs');
 
 /**
  * Layer 1: Grid Mode Parser (inspired by Takeuchi's Timing Chart Formatter,
@@ -20434,7 +20434,7 @@ function parseGridDsl(source) {
   const tracks = [];
   const grids = []; // cell indices
   const highlights = []; // { startCell, endCell }
-  const notes = [], directives=[];
+  const notes = [], directives=[], groups=[], phases=[];
 
   for (let i = 0; i < lines.length; i++) {
     const raw = lines[i];
@@ -20452,7 +20452,9 @@ function parseGridDsl(source) {
       }
       const key = m[1].toLowerCase();
       const val = m[2].trim().replace(/^"(.*)"$/, '$1');
-      if(['dimension','shade','note'].includes(key)) directives.push({raw,line:lineNo});
+      if(['dimension','shade','note','arrow'].includes(key)) directives.push({raw,line:lineNo});
+      else if (key === 'phase') phases.push({raw,line:lineNo});
+      else if (key === 'group')groups.push({raw,line:lineNo});
       else if (key === 'title') title = val;
       else if (key === 'step') {
         const ns = parseTimeToNs(val);
@@ -20502,8 +20504,8 @@ function parseGridDsl(source) {
       else if(!parsed.hasBus && text!=='?') diagnostics.push(makeDiag('GRID_SIGNAL_TOKEN',lineNo,column,raw,
         'Unexpected signal token '+text+'.','Remove the token or use a bus row.'));
     }
-    for (const g of parsed.grids) grids.push(g);
-    for (const h of parsed.highlights) highlights.push(h);
+    for (const g of parsed.grids) grids.push({cell:g,line:lineNo});
+    for (const h of parsed.highlights) highlights.push({...h,line:lineNo});
 
     const isBus = parsed.hasBus;
     const isRail = parsed.hasRamp && !isBus;
@@ -20563,6 +20565,16 @@ function parseGridDsl(source) {
     }
   }
 
+  for(const {raw,line} of groups){
+    const match=/^@group\s+(\S+)\s+"([^"]+)"$/i.exec(raw.trim());
+    const rows=match?tracks.filter(t=>t.id===match[1]):[];
+    if(rows.length!==1||rows[0].gridGroup||!match[2].trim()){
+      diagnostics.push(makeDiag('GRID_DIRECTIVE_SYNTAX',line,1,raw,'Expected one group for an existing row.','Use @group VDD "Power".'));
+    }else{
+      rows[0].gridGroup=match[2];
+      rows[0].gridGroupLine=line;
+    }
+  }
   let maxCells = 1;
   for (const t of tracks) {
     for (const seg of t.gridSegments || []) {
@@ -20570,7 +20582,37 @@ function parseGridDsl(source) {
     }
   }
 
-  const totalNs = maxCells * stepNs;
+  // Keep integer source coordinates for painting. Project onto the shared axis once.
+  const offsets=new Map();
+  let firstCell=0,lastCell=maxCells;
+  for(const {raw,line} of phases){
+    const m=/^@phase\s+(\S+)\s+([+-]?(?:\d+(?:\.\d+)?|\.\d+))(?:°|deg)?(?:\s+(\d+))?$/i.exec(raw.trim());
+    const rows=m?tracks.filter(t=>t.id===m[1]):[];
+    const deg=m&&scaledDecimal(m[2]),period=Number(m?.[3]??2),offset=deg*period/360;
+    if(deg===null||rows.length!==1||rows[0].phaseLine||!(period>0&&period<=65536)||!(Math.abs(offset)<=4096)){
+      diagnostics.push(makeDiag('GRID_DIRECTIVE_SYNTAX',line,1,raw,'Expected one phase per existing row (maximum shift 4096 cells).','Use @phase CLK 90 or @phase CLK -45.5 4 (degrees, cells per cycle 1..65536).'));
+      continue;
+    }
+    const t=rows[0];
+    if(!t.gridSegments.length||t.gridSegments.some(s=>offset&&s.endCell+offset===s.endCell)){
+      diagnostics.push(makeDiag('GRID_DIRECTIVE_SYNTAX',line,1,raw,'Empty row or phase below drawing precision.','Use a visible phase on a nonempty row.'));
+      continue;
+    }
+    Object.assign(t,{phaseDeg:deg,phasePeriod:period,phaseLine:line,offset});
+    offsets.set(t.line,offset);
+    firstCell=Math.min(firstCell,Math.floor(offset));
+    lastCell=Math.max(lastCell,Math.ceil(offset+(t.gridSegments.at(-1)?.endCell||0)));
+    t.gridSegments.forEach((s,i)=>{
+      const t0=(s.startCell+offset)*stepNs,t1=(s.endCell+offset)*stepNs;
+      if(t.kind==='rail')Object.assign(t.resolvedSegments[i],{t0,t1});
+      else Object.assign(t.events[i],{at:{min:t0,typ:t0,max:t0},endAt:{min:t1,typ:t1,max:t1}});
+    });
+  }
+  const span=lastCell-firstCell;
+  if(!Number.isFinite(span*stepNs)){
+    diagnostics.push(makeDiag('GRID_INVALID_STEP',1,1,'@step','Grid time span is too large.','Choose a smaller step.'));
+  }
+  const marked=(cell,line)=>(cell+(offsets.get(line)||0))*stepNs;
   const ir = {
     mode: 'grid',
     warnings,
@@ -20578,12 +20620,12 @@ function parseGridDsl(source) {
     stepNs,
     maxCells,
     scale: {
-      regions: [{ id: 'main', startNs: 0, endNs: totalNs, widthPx: Math.max(460, maxCells * 30) }],
+      regions: [{ id: 'main', startNs: firstCell*stepNs, endNs: lastCell*stepNs, widthPx: Math.max(460, span * 30) }],
       breaks: [],
     },
     tracks,
-    grids: Array.from(new Set(grids)).map((c) => c * stepNs),
-    highlights: highlights.map((h) => ({ startNs: h.startCell * stepNs, endNs: h.endCell * stepNs })),
+    grids: Array.from(new Set(grids.map(g=>marked(g.cell,g.line)))),
+    highlights: highlights.map((h) => ({ startNs: marked(h.startCell,h.line), endNs: marked(h.endCell,h.line) })),
     measures: [],
     checks: [],
     notes,
@@ -20732,7 +20774,7 @@ function attachLabel(segments, text) {
   }
 }
 
-module.exports = { parseGridDsl };
+module.exports = { parseGridDsl, parseWaveString };
 
   },
   "src/dsl/grid-tools.cjs": function(require, module, exports) {
@@ -20743,7 +20785,7 @@ function annotate(ir,directives,diagnostics) {
   const items=[];
   for(const {raw,line} of directives) {
     try {
-      const match=/^@(dimension|shade|note)\s+(\S+)(?:\s+(\S+))?(?:\s+(\S+))?(?:\s+(\S+))?\s+"((?:[^"\\]|\\.)+)"$/i.exec(raw.trim());
+      const match=/^@(dimension|arrow|shade|note)\s+(\S+)(?:\s+(\S+))?(?:\s+(\S+))?(?:\s+(\S+))?\s+"((?:[^"\\]|\\.)+)"$/i.exec(raw.trim());
       if(!match) throw Error('Invalid Grid annotation');
       const [,type,from,to,color,row,label]=match, kind=type.toLowerCase();
       const text=JSON.parse('"'+label+'"');
@@ -20754,21 +20796,21 @@ function annotate(ir,directives,diagnostics) {
         return hits[0];
       }
       function anchor(s) {
-        if(/^\d+$/.test(s) && +s<=ir.maxCells) return +s;
+        if(/^-?\d+(?:\.\d+)?$/.test(s) && +s*ir.stepNs>=ir.scale.regions[0].startNs && +s*ir.stepNs<=ir.scale.regions[0].endNs) return +s;
         const edge=/^(.+)@(\d+)$/.exec(s);
         if(edge) {
           const list=unique(edge[1]).gridSegments;
           const hit=list.filter((seg,i)=>i && ['HL','LH'].includes(list[i-1].state+seg.state))[Number(edge[2])-1];
-          if(hit) return hit.startCell;
+          if(hit) return hit.startCell+(unique(edge[1]).offset||0);
         }
         const m=/^(.+)\.(rising|falling)\((\d+)\)$/.exec(s);
         if(m) {
           const list=unique(m[1]).gridSegments;
           const [before,after]=m[2]==='rising'?['L','H']:['H','L'];
           const hit=list.filter((seg,i)=>seg.state===after && list[i-1]?.state===before)[+m[3]-1];
-          if(hit) return hit.startCell;
+          if(hit) return hit.startCell+(unique(m[1]).offset||0);
         }
-        throw Error('Invalid cell or missing edge '+s+' · valid range: 0..'+ir.maxCells+' · | and labels occupy no cells');
+        throw Error('Invalid cell or missing edge '+s+' · valid range: '+Math.round(ir.scale.regions[0].startNs/ir.stepNs)+'..'+Math.round(ir.scale.regions[0].endNs/ir.stepNs)+' · | and labels occupy no cells');
       }
       const a=anchor(from), b=kind==='note'?a:anchor(to);
       if(kind!=='note' && b<=a) throw Error('End must follow start');
@@ -20776,9 +20818,10 @@ function annotate(ir,directives,diagnostics) {
         if(!/^#[a-f\d]{6}$/i.test(color)) throw Error('Expected #RRGGBB');
         if(row && row!=='*') unique(row);
       } else if(color || (kind==='note' && to)) throw Error('Unexpected annotation argument');
-      const delta=exactArithmetic(b-a,'*',ir.stepNs);
-      if(delta===null) throw Error('Duration exceeds decimal precision');
-      const duration=exactTimeText(delta);
+      const cells=exactArithmetic(b,'-',a);
+      const delta=cells===null?null:exactArithmetic(cells,'*',ir.stepNs);
+      const duration=delta===null||![a,b].every(n=>Number.isInteger(n*1e9))
+        ?'≈ '+Number(((b-a)*ir.stepNs).toPrecision(8))+'ns':exactTimeText(delta);
       items.push({kind,from,to,color,row,text,line,a,b,duration});
     } catch(e) {
       diagnostics.push(makeDiag('GRID_DIRECTIVE_SYNTAX',line,1,raw,e.message,
@@ -20793,12 +20836,23 @@ function convert(source,analyze) {
   const r=analyze(source);
   if(!r.ok) return bad(r.diagnostics[0]?.meaning,r.diagnostics[0]?.line);
   if(r.mode!=='grid' || !r.ir.tracks.length) return bad('Expected a Grid chart with waveforms.');
-  const {ir}=r;
+  const ir={...r.ir,tracks:[]};
+  for(const t of r.ir.tracks){
+    if(!t.offset){ir.tracks.push(t);continue;}
+    const product=exactArithmetic(t.phaseDeg,'*',t.phasePeriod);
+    const d=product===null?null:exactArithmetic(product,'/',360);
+    if(d===null||d<0||d!==t.offset)return bad('Formal requires an exact nonnegative phase offset. Adjust the phase or period.',t.phaseLine);
+    const gridSegments=t.gridSegments.map(s=>({...s,startCell:exactArithmetic(s.startCell,'+',d),endCell:exactArithmetic(s.endCell,'+',d)}));
+    if(gridSegments.some((s,i)=>s.startCell===null||s.endCell===null||s.startCell!==t.gridSegments[i].startCell+t.offset))
+      return bad('Cannot preserve phase exactly.',t.phaseLine);
+    ir.maxCells=Math.max(ir.maxCells,Math.ceil(gridSegments.at(-1).endCell));
+    ir.tracks.push({...t,gridSegments});
+  }
   const warnings=ir.warnings.map(w=>'L'+w.line+' · '+w.meaning);
   if(/[\r](?!\n)/.test(source)) return bad('Use LF or CRLF line endings.');
   const rows=source.split(/\r?\n/);
   const ambiguous=rows.findIndex((s,i)=>/^\s*@step\b/i.test(s) && i>=ir.tracks[0].line ||
-    /^\s*@/.test(s) && !/^\s*@(?:mode\s+grid\s*$|(?:step|title|dimension|shade|note)\s)/i.test(s));
+    /^\s*@/.test(s) && !/^\s*@(?:mode\s+grid\s*$|(?:step|title|phase|group|dimension|arrow|shade|note)\s)/i.test(s));
   if(ambiguous>=0) return bad('Use a single Grid scale before all rows and supported directives.',ambiguous+1);
   if(!ir.title || /["\r\n]/.test(ir.title)) return bad('Use a title without embedded quotes.');
   const used=new Set(), mapping=[];
@@ -20811,7 +20865,13 @@ function convert(source,analyze) {
   try {
     const lines=['@mode formal','chart "'+ir.title+'" {',
       '  scale { region frame : 0ns..'+stamp(ir.maxCells)+' width '+ir.scale.regions[0].widthPx+'px }'];
+    let group;
     for(const t of ir.tracks) {
+      if(group!==t.gridGroup){
+        if(group)lines.push('  }');
+        group=t.gridGroup;
+        if(group)lines.push('  group "'+group+'" {');
+      }
       const segments=t.gridSegments;
       if(!segments.length || (rows[t.line-1].match(/"/g)||[]).length%2)
         return bad('Empty row or unclosed label.',t.line);
@@ -20846,11 +20906,11 @@ function convert(source,analyze) {
       }
       lines.push('  }');
     }
+    if(group)lines.push('  }');
     // Best effort (IMP-08): @dimension becomes measure, @note becomes note
     // and @shade becomes a phase band. Others stay in the comments below.
     const refAt=(cell,preferred)=>{
-      const order=ir.tracks.map((t,i)=>({t,to:mapping[i].to})).filter(({t})=>t.kind==='signal')
-        .sort((x,y)=>Number(y.t.id===preferred)-Number(x.t.id===preferred));
+      const order=ir.tracks.map((t,i)=>({t,to:mapping[i].to})).filter(({t})=>t.kind==='signal'&&(!preferred||t.id===preferred));
       for(const {t,to} of order) {
         const counts={rising:0,falling:0};
         for(const [i,seg] of t.gridSegments.entries()) {
@@ -20864,11 +20924,12 @@ function convert(source,analyze) {
     const quoted=text=>/["\\]/.test(text)?null:'"'+text+'"';
     const marks=[],kept=[];
     for(const [i,n] of (ir.annotations||[]).entries()) {
-      const row=x=>x?.split(/[.@]/)[0];
+      const row=x=>/^(.+)(?:@\d+|\.(?:rising|falling)\(\d+\))$/.exec(x)?.[1];
       const label=quoted(n.text);
-      const line=!label?null:n.kind==='dimension'?(()=>{
+      const line=!label?null:['dimension','arrow'].includes(n.kind)?(()=>{
+        if(n.kind==='arrow'&&[n.from,n.to].some(v=>!row(v)))return null;
         const from=refAt(n.a,row(n.from)),to=refAt(n.b,row(n.to));
-        return from && to && '  measure dim'+(i+1)+' from '+from+' to '+to+' label '+label;
+        return from && to && (n.kind==='arrow'?'  arrow':'  measure dim'+(i+1))+' from '+from+' to '+to+' label '+label;
       })():n.kind==='note'?'  note at '+stamp(n.a)+' on '+mapping[0].to+' : '+label:
         '  phase '+label+' : '+stamp(n.a)+'..'+stamp(n.b)+' color='+n.color;
       if(line) marks.push(line);
@@ -20879,7 +20940,7 @@ function convert(source,analyze) {
     for(const [i,t] of ir.tracks.entries()) {
       const edges=t.kind==='signal'?t.gridSegments.slice(1).filter((s,j)=>s.state!==t.gridSegments[j].state && ['H','L'].includes(s.state)):[];
       const gaps=edges.slice(1).map((s,j)=>s.startCell-edges[j].startCell);
-      if(edges.length<4 || gaps.some(g=>g!==gaps[0])) continue;
+      if(t.offset || edges.length<4 || gaps.some(g=>g!==gaps[0])) continue;
       const first=edges.find(s=>s.state==='H');
       const period=exactArithmetic(2*gaps[0],'*',ir.stepNs),phase=exactArithmetic(first.startCell%(2*gaps[0]),'*',ir.stepNs);
       if(period===null || phase===null) continue;
@@ -20937,6 +20998,143 @@ function convert(source,analyze) {
   } catch(e) { return bad('Cannot represent Grid exactly: '+e.message); }
 }
 module.exports={convert,annotate};
+
+  },
+  "src/dsl/grid-edit.cjs": function(require, module, exports) {
+'use strict';
+const {parseGridDsl,parseWaveString}=require('./grid-parser.cjs');
+const {parseTimeToNs}=require('../ir/units.cjs');
+const codes={L:'_',H:'~',Z:'-',NONE:':',RAMP_UP:'/',RAMP_DOWN:'\\',BUS:'X'};
+function guard(ok,msg){if(!ok)throw Error(msg);}
+function integer(v,min=0){
+  guard(/^\d+$/.test(String(v))&&+v>=min&&+v<=10000,'Use whole cell counts up to 10000.');
+  return +v;
+}
+function length(t){return t?.gridSegments.at(-1)?.endCell||0;}
+function cells(segments){
+  return segments.flatMap(s=>Array(s.endCell-s.startCell).fill(s));
+}
+function encode(values,marks={}){
+  const output=[],before=new Map();
+  const mark=(at,s)=>{
+    guard(at<=values.length,'Move or remove the markers before shortening this row.');
+    before.set(at,(before.get(at)||'')+s);
+  };
+  for(const {startCell,endCell} of marks.highlights||[]){mark(startCell,'[');mark(endCell,']');}
+  for(const at of marks.grids||[])mark(at,'|');
+  for(const [i,v] of values.entries()){
+    const first=values[i-1]!==v;
+    output.push(before.get(i)||'',v.state==='BUS'&&!first?'=':codes[v.state]);
+    if(first&&v.label)output.push('"'+v.label.replaceAll('"','""')+'"');
+  }
+  return output.join('')+(before.get(values.length)||'');
+}
+function sliceGrid(t,a,b){
+  guard(t&&Number.isInteger(a)&&Number.isInteger(b)&&a>=0&&a<b&&b<=length(t),'Choose a range within this row.');
+  return encode(cells(t.gridSegments).slice(a,b));
+}
+
+function editGrid(source,req){
+  try{
+    const parsed=parseGridDsl(source),{ir}=parsed;
+    guard(parsed.ok&&require('./index.cjs').detectMode(source)==='grid','Open a valid Grid chart first.');
+    const lines=source.split(/\r?\n/),nl=source.includes('\r\n')?'\r\n':'\n';
+    const i=ir.tracks.findIndex(t=>t.line===Number(req.line)),t=ir.tracks[i],action=req.action;
+    const idx=t?.line-1;
+    const name=String(req.name||'').trim();
+    const checkName=()=>guard(/^[^\s@#%:]+(?:\[\d+:\d+\])?$/.test(name)&&!name.startsWith('//')&&!ir.tracks.some(r=>r.id===name),'Choose a unique row name without spaces.');
+    if(action==='phase'){
+      guard(t,'Choose a row.');
+      const angle=String(req.phase??'').trim(),period=String(req.cycle??2).trim();
+      guard(/^[+-]?(?:\d+(?:\.\d+)?|\.\d+)$/.test(angle)&&/^\d+$/.test(period),'Enter degrees and cells per cycle.');
+      const directive='@phase '+t.id+' '+angle+(period==='2'?'':' '+period);
+      if(t.phaseLine)lines[t.phaseLine-1]=directive;
+      else lines.push(directive);
+    }else if(action==='group'){
+      guard(t,'Choose a row.');
+      const group=String(req.group||'').trim();
+      guard(!/["\r\n]/.test(group),'Use a single line without quotes or //.');
+      const directive='@group '+t.id+' "'+group+'"';
+      if(t.gridGroupLine)lines.splice(t.gridGroupLine-1,1,...(group?[directive]:[]));
+      else if(group)lines.push(directive);
+    }else if(action==='step'){
+      const ns=parseTimeToNs(req.step);
+      guard(typeof req.step==='string'&&!/[\r\n]/.test(req.step)&&Number.isFinite(ns)&&ns>0,'Specify a positive cell time.');
+      const step=lines.findIndex(l=>/^\s*@step\s/i.test(l));
+      if(step<0)lines.splice(lines.findIndex(l=>/^\s*@mode\b/i.test(l))+1,0,'@step '+req.step);
+      else lines.forEach((l,j)=>{if(/^\s*@step\s/i.test(l))lines[j]='@step '+req.step;});
+    }else if(action==='duplicate'||action==='delete'||action==='up'||action==='down'){
+      guard(t,'Choose a row.');
+      if(action==='delete'){
+        guard(ir.tracks.length>1,'Keep at least one row.');
+        for(const n of [t.line,t.gridGroupLine,t.phaseLine].filter(Boolean).sort((a,b)=>b-a))lines.splice(n-1,1);
+      }else if(action==='duplicate'){
+        checkName();
+        if(t.phaseLine)lines.push(lines[t.phaseLine-1].replace(/^(\s*@phase\s+)\S+/i,(_,prefix)=>prefix+name));
+        if(t.gridGroup)lines.push('@group '+name+' "'+t.gridGroup+'"');
+        lines.splice(idx+1,0,lines[idx].replace(/^(\s*)\S+/,(_,indent)=>indent+name));
+      }else{
+        const other=ir.tracks[i+(action==='up'?-1:1)];
+        guard(other,'No adjacent row.');
+        [lines[idx],lines[other.line-1]]=[lines[other.line-1],lines[idx]];
+      }
+    }else{
+      const add=action==='add';
+      guard(add||t&&['paint','resize','paste'].includes(action),'Choose a row.');
+      if(add)checkName();
+      const original=add?[]:cells(t.gridSegments);
+      const [,prefix,raw]=add?['',name+' ','']:/^(\s*\S+\s+)(.*)$/.exec(lines[idx]);
+      const marks=parseWaveString(raw,ir.stepNs);
+      guard((raw.match(/"/g)||[]).length%2===0,'Close quoted labels before editing.');
+      const start=action==='resize'?0:integer(req.start),kind=req.kind;
+      const low={state:'L'},high={state:'H'};
+      const pasted=action==='paste'?String(req.wave||'').trim():'';
+      let values;
+      if(action==='paste'){
+        guard(pasted&&!/[\r\n]/.test(pasted)&&(pasted.match(/"/g)||[]).length%2===0,'Paste a single waveform.');
+        const check=parseGridDsl('@mode grid\nDATA '+pasted);
+        guard(check.ok&&check.ir.tracks.length===1&&!check.ir.grids.length&&!check.ir.highlights.length,'Paste cells without markers.');
+        values=cells(check.ir.tracks[0].gridSegments);
+        guard(values.length,'Paste a single waveform.');
+      }
+      const end=values?integer(start+values.length,1):integer(req.end,1);
+      guard(start<end,'End must follow start.');
+      const next=original.slice(0,action==='resize'?end:undefined);
+      while(next.length<end)next.push(low);
+      if(action!=='resize'){
+        if(values)next.splice(start,values.length,...values);
+        else if(kind==='clock'||kind==='pulse'){
+          const width=integer(req.width,1),period=kind==='pulse'?end-start:integer(req.period,2);
+          guard(width<=period&&(kind==='pulse'||width<period),'Check high width and period.');
+          for(let k=start;k<end;k++)next[k]=(k-start)%period<width?high:low;
+        }else{
+          guard(Object.hasOwn(codes,kind)&&kind!=='NONE','Choose a waveform type.');
+          const label=kind==='BUS'?String(req.label||'').trim():'';
+          guard(!/[\r\n]/.test(label),'Use a single line label.');
+          next.fill({state:kind,label,unknown:label==='?'},start,end);
+          if(kind==='RAMP_UP'||kind==='RAMP_DOWN'){
+            if(add&&kind==='RAMP_DOWN')next.fill(high,0,start);
+            next.fill(kind==='RAMP_UP'?high:low,start+1,end);
+          }
+        }
+      }
+      const row=prefix+encode(next,marks);
+      const check=parseGridDsl('@mode grid\n'+row);
+      const actual=check.ok&&cells(check.ir.tracks[0].gridSegments);
+      guard(actual&&actual.length===next.length&&next.every((v,k)=>v.state===actual[k].state&&
+        (v.label||'')===(actual[k].label||'')&&!!v.unknown===!!actual[k].unknown),
+        'Cannot preserve this label or cell boundary. Adjust the selection.');
+      guard(!check.ir.tracks[0].gridSegments.some(s=>s.state.startsWith('RAMP')&&check.ir.tracks[0].kind==='bus'),'Separate bus and ramp rows.');
+      if(add)lines.splice(ir.tracks.at(-1)?.line||lines.length,0,row);
+      else lines[idx]=row;
+    }
+    const next=lines.join(nl),checked=parseGridDsl(next);
+    guard(require('./index.cjs').detectMode(next)==='grid','Keep the source in Grid mode.');
+    guard(checked.ok,checked.diagnostics[0]?.meaning);
+    return {ok:true,source:next};
+  }catch(e){return {ok:false,source,message:e.message};}
+}
+module.exports={editGrid,sliceGrid};
 
   },
   "src/dsl/dependencies.cjs": function(require, module, exports) {
@@ -22179,6 +22377,99 @@ module.exports={insertion,highlight};
 
 // Only presentation strings. DSL keywords and option values remain stable.
 const labels={
+  'New Grid':'新規グリッド',
+  'Row phase':'行の位相','Phase (°)':'位相（度）','Cells per cycle':'1周期のセル数',
+  'Row group':'行のグループ化',
+  'Grid waveform editor':'グリッド波形の編集',
+  'Edit Grid':'グリッド編集',
+  '＋ Add row':'＋ 行を追加',
+  'Add row':'行を追加',
+  'Edit cells':'セル編集',
+  'Grid brush':'作図ツール',
+  'Select range':'範囲選択',
+  'High':'High',
+  'Low':'Low',
+  'Arrow / dimension':'矢印・寸法',
+  'Scroll':'スクロール',
+  'Cell snapping':'スナップ間隔',
+  '1 cell':'1セル',
+  '2 cells':'2セル',
+  '4 cells':'4セル',
+  '8 cells':'8セル',
+  'Operation':'操作',
+  'Row length':'行の長さ',
+  'Duplicate row':'行を複製',
+  'Move up':'上へ移動',
+  'Move down':'下へ移動',
+  'Delete row':'行を削除',
+  'Paste cells':'セルを貼り付け',
+  'Copy cells':'セルをコピー',
+  'Cell time':'1セルの時間',
+  'Waveform':'波形',
+  'Power up':'電源立ち上げ',
+  'Power down':'電源立ち下げ',
+  'Start cell':'開始セル',
+  'End (exclusive)':'終了セル（含まない）',
+  'Period (cells)':'周期（セル）',
+  'High width (cells)':'High 幅（セル）',
+  'Clipboard cells':'貼り付ける波形',
+  'Choose a range within this row.':'行の範囲内で指定してください。',
+  'Use whole cell counts up to 10000.':'セル数は10000以下の整数を指定してください。',
+  'Choose a unique row name without spaces.':'重複や空白のない行名を指定してください。',
+  'Specify a positive cell time.':'正のセル時間を指定してください。',
+  'Keep at least one row.':'少なくとも1行残してください。',
+  'No adjacent row.':'これ以上移動できません。',
+  'Check high width and period.':'High 幅と周期を確認してください。',
+  'End must follow start.':'終了セルは開始セルより後にしてください。',
+  'Separate bus and ramp rows.':'バスと電源は別の行にしてください。',
+  'Move or remove the markers before shortening this row.':'区切りや強調区間を移動してから行を短縮してください。',
+  'Paste a single waveform.':'1行分の波形を貼り付けてください。',
+  'Paste cells without markers.':'区切りや強調記号を除いて貼り付けてください。',
+  'Cannot preserve this label or cell boundary. Adjust the selection.':'ラベルまたは境界を維持できないため選択範囲を変更してください。',
+  'Edit waves & arrows':'波形・矢印を編集',
+  'Edit waveforms, arrows and measurements':'波形・矢印・寸法の編集',
+  'Item':'編集対象',
+  'Literal presets and explicit annotations only. Edit linked or parameterized sequences in the source.':'直接値を指定した基本波形と手動注釈が対象です。連動・パラメータ式は原稿から編集してください。',
+  'Remove row':'行を削除',
+  'Measurement name':'寸法名',
+  'Display label':'表示ラベル',
+  'Start point':'始点',
+  'End point':'終点',
+  'Anchor':'基準',
+  'Fixed time':'時刻を固定',
+  'Follow event':'イベントに追従',
+  'Event reference':'イベント参照',
+  'Height from top (%)':'上端からの高さ (%)',
+  'Leave the label empty for automatic measurement.':'寸法値を自動表示するにはラベルを空欄にします。',
+  'No windows means continuous clock. Restart keeps phase. Multiple windows require fixed times, fixed duty and no jitter.':'区間が空なら連続動作です。再開時も位相を保ちます。複数区間では時刻とデューティを固定し、ジッタは指定できません。',
+  'Active windows':'クロック動作区間',
+  'Stop time':'停止時刻',
+  'Add window':'動作区間を追加',
+  'Power ramps':'電源ランプ',
+  'Add ramp':'ランプを追加',
+  'Signal edges':'信号エッジ',
+  'Add edge':'エッジを追加',
+  'Thresholds':'しきい値',
+  'Add threshold':'しきい値を追加',
+  'Append pulse train':'パルス列を末尾に追加',
+  'Pulse width':'パルス幅',
+  'Count':'回数',
+  'Voltage (V)':'電圧 (V)',
+  'Duration':'継続時間',
+  'Level':'レベル',
+  'No supported items. Add a waveform first.':'対象がありません。波形を追加してください。',
+  'Choose two distinct endpoints.':'異なる始点と終点を選んでください。',
+  'Choose a unique measurement name.':'重複しない寸法名を指定してください。',
+  'Windows must be ordered and must not overlap.':'区間は時刻順に、重ならないようにしてください。',
+  'Ramp voltages must change and ramps must not overlap.':'電圧が変化し、ランプ区間が重ならないようにしてください。',
+  'Check threshold names and voltages.':'しきい値の名前と電圧を確認してください。',
+  'Alternate levels in increasing time order.':'時刻順に H と L を交互に入力してください。',
+  'Check pulse start, width, period and count (1–1000).':'開始時刻、幅、周期、回数（1〜1000）を確認してください。',
+  'Invalid waveform values.':'波形の値を確認してください。',
+  'Stop would cut a high pulse.':'High の途中で停止します。Low 区間で停止してください。',
+  'Repeated windows need ordered fixed times and a clock with fixed duty and no jitter.':'複数区間には重ならない固定時刻、固定デューティ、ジッタなしが必要です。',
+  'Clipboard unavailable':'コピーできませんでした。クリップボードの権限を確認してください。',
+  'Copied SystemVerilog TB':'SystemVerilog TB をコピーしました',
   'Passed dimensions':'合格寸法','Repeat axis':'時間軸を再掲',
   'Timing detail':'検証詳細','Auto detail':'自動表示','Worst case':'最悪条件','Typical':'標準値','Counterexample':'反例',
   'Custom part example':'ユーザー部品例',
@@ -22305,7 +22596,7 @@ const labels={
   'Drag blue event handles left/right to edit timing live':'青いハンドルを左右にドラッグして編集',
   'Measure between two points or handles':'任意の2点または丸をクリックして寸法を追加',
   'Draw an arrow between points or handles':'任意の2点または丸をクリックして矢印を追加',
-  'Grid quick-sketch mode (edit text on the left)':'グリッドモード（左のテキストを編集）',
+  'Grid: drag cells to edit · choose Scroll to pan':'セルをドラッグして編集。移動するときはスクロールを選択',
   'Release to preview timing changes':'離してタイミング変更を確認','Measure: click a waveform or handle · Shift for free height':'寸法：波形上の任意点か丸をクリック · Shift で高さを指定',
   'Arrow: click a waveform or handle · Shift for free height':'矢印：波形上の任意点か丸をクリック · Shift で高さを指定',
   'Shift+click or Select linked · Enter +1ms to shift · Drag to preview':'Shift＋クリックまたは連動選択 · +1ms で移動 · ドラッグで確認',
@@ -22659,6 +22950,7 @@ function install(TCL) {
     if(el.tagName==='OPTION'&&!el.hasAttribute('value')) el.value=el.textContent;
   }
   const dynamic=[
+    "#drawing-fields :is(span,h4,option,p,legend,summary)",
     'button:not([data-wave-target],.trace-line,#critical-path button)','th','label',
     '#snippet option,#repair-impact,#repair-list option,#range-output pre,#intent-evidence',
     '#part-target option[value=""]','#part-library option[value=""]','.diag-item span','#impact-results > p','#impact-results > details > summary',
@@ -22737,11 +23029,12 @@ module.exports={install,preferred,translate};
 'use strict';
 
 // Each modal owns a separate SML request. Only Publish may replace the source.
-function install({TCL,AsyncVerificationMachine,editor,verifier,ready,replace,theme,timeAt,notice}) {
+function install(context) {
+  const {TCL,AsyncVerificationMachine,editor,verifier,ready,replace,theme,timeAt,notice}=context;
   const el=id=>document.getElementById('grid-'+id);
   const dialog=el('dialog');
   const jp=()=>document.documentElement.lang==='ja';
-  function open(convert) {
+  function open(convert,range) {
     if(!ready() || dialog.open) return;
     const source=editor.value, token=verifier.token;
     const analysis=TCL.analyze(source);
@@ -22794,6 +23087,19 @@ function install({TCL,AsyncVerificationMachine,editor,verifier,ready,replace,the
     const pick=el('existing'), kind=el('kind'), start=el('start'), end=el('end'), label=el('label');
     pick.replaceChildren(new Option(jp()?'新規':'New',''));
     for(const item of ir.annotations||[]) pick.add(new Option('L'+item.line+' · '+item.text,item.line));
+    const edges=[];
+    for(const t of ir.tracks){
+      const counts={rising:0,falling:0};
+      t.gridSegments.forEach((s,i)=>{
+        const k=({LH:'rising',HL:'falling'})[(t.gridSegments[i-1]?.state||'')+s.state];
+        if(!k)return;
+        const ref=t.id+'.'+k+'('+(++counts[k])+')';
+        const o=document.createElement('option');
+        o.value=ref;o.label='#'+Number((s.startCell+(t.offset||0)).toPrecision(8));
+        edges.push(o);
+      });
+    }
+    el('edges').replaceChildren(...edges);
     el('row').replaceChildren(new Option(jp()?'全行':'All rows','*'),...ir.tracks.map(t=>new Option(t.id,t.id)));
     function fields() {
       el('end-field').hidden=kind.value==='note';
@@ -22812,6 +23118,7 @@ function install({TCL,AsyncVerificationMachine,editor,verifier,ready,replace,the
       fields();
     };
     pick.onchange();
+    if(range){start.value=range.start;end.value=range.end;el('row').value=range.track.id;}
     el('before').onclick=e=>{
       if(convert) return;
       const ns=timeAt(el('before').querySelector('svg'),e.clientX).tNs;
@@ -22857,8 +23164,214 @@ function install({TCL,AsyncVerificationMachine,editor,verifier,ready,replace,the
     dialog.showModal();
     dialog.scrollTop=0;
   }
+  require('./grid-paint.cjs').install(context,open);
   el('convert').onclick=()=>open(true);
   el('annotate').onclick=()=>open(false);
+}
+module.exports={install};
+
+  },
+  "src/io/grid-paint.cjs": function(require, module, exports) {
+'use strict';
+
+const {operation}=require('./operation.cjs');
+const {exactTimeText}=require('../ir/units.cjs');
+function install({TCL,CanvasInteractionMachine,svgHost,analysis,editor,verifier,ready,replace,theme,timeAt,notice,fit,sync,zoomAt,getZoom},annotate){
+  const el=id=>document.getElementById('grid-'+id),input=id=>document.getElementById('gw-'+id);
+  const dialog=el('wave-dialog'),brush=el('brush'),result=el('wave-result'),error=el('wave-error');
+  const tr=(en,ja)=>document.documentElement.lang==='ja'?ja:en;
+  const current=()=>ready()&&analysis()?.mode==='grid';
+  const request=operation(),copy=operation();
+  const read=()=>Object.fromEntries(['action','line','kind','start','end','period','width','label','wave','name','step','group','phase','cycle'].map(k=>[k,input(k).value]));
+  function open(action,selected,start,end){
+    if(!current()||dialog.open)return;
+    const source=editor.value,token=verifier.token,{ir}=analysis();
+    const accept=request.begin(),valid=()=>dialog.open&&current()&&source===editor.value&&token===verifier.token;
+    const tracks=ir.tracks;
+    const track=()=>tracks[input('line').selectedIndex];
+    input('line').replaceChildren(...tracks.map(t=>new Option(t.id+' · L'+t.line,t.line)));
+    if(selected)input('line').value=selected.line;
+    input('action').value=tracks.length?action:'add';
+
+    input('step').value=exactTimeText(ir.stepNs);
+    function defaults(){
+      const row=track(),add=input('action').value==='add';
+      const n=add?Math.max(ir.maxCells,ir.tracks.length?2:16):row?.gridSegments.at(-1)?.endCell||ir.maxCells;
+      input('phase').value=row?.phaseDeg??0;
+      input('cycle').value=row?.phasePeriod??2;
+      input('group').value=row?.gridGroup||'';
+      input('name').value=add?'':(row?.id||'')+'_copy';
+      input('start').value=0;
+      input('end').value=n;
+      input('label').value='';
+      input('kind').value=add?'L':row?.kind==='bus'?'BUS':'H';
+      input('width').value=1;input('period').value=2;
+    }
+    function preview(){
+      const req=read(),a=req.action,k=req.kind,wave=a==='add'||a==='paint';
+      const show=(id,on)=>input(id).parentElement.hidden=!on;
+      show('line',a!=='add'&&a!=='step');
+      show('phase',a==='phase');show('cycle',a==='phase');
+      show('group',a==='group');
+      show('name',a==='add'||a==='duplicate');
+      show('start',wave||a==='paste');show('end',wave||a==='resize');
+      show('step',a==='step');show('kind',wave);
+      show('period',wave&&k==='clock');show('width',wave&&['clock','pulse'].includes(k));
+      show('label',wave&&k==='BUS');show('wave',a==='paste');
+      el('wave-copy').hidden=a!=='paint';
+      el('wave-help').textContent=a==='group'?tr('Use the same name for adjacent rows. Clear to ungroup.','隣接する行に同じ名前を指定します。空欄で解除します。'):a==='delete'?tr('Remove this entire row. Undo restores it.','行全体を削除します。元に戻す操作で復元できます。'):
+        a==='phase'?tr('Positive delays, negative advances. 90° shifts _~ right by half a cell at 2 cells/cycle.','正で遅延、負で進み。1周期が2セルの _~ は90°で右に半セルずれます。'):
+        a==='step'?tr('Changes the duration of every cell.','すべてのセルの時間が変わります。'):
+        wave&&k.startsWith('RAMP')?tr('One-cell ramp, then hold. Illustrative 0–3.3 V.','先頭の1セルで変化し、その後は保持します。0〜3.3 V の作図用です。'):
+        tr('Cells start at 0. End is excluded.','セルは0から数え、終了セルは含みません。');
+      const draft=TCL.editGrid(source,req);
+      const output=draft.ok&&TCL.renderSvg(draft.source,{theme:theme()});
+      const ok=draft.ok&&!!output?.svg;
+      error.textContent=ok?'':draft.message||output?.diagnostics?.[0]?.meaning||'Invalid Grid';
+      result.innerHTML=ok?output.svg:'';
+      el('wave-apply').disabled=!ok||draft.source===source;
+      return ok?draft.source:null;
+    }
+    defaults();
+    if(selected){
+      input('start').value=start;input('end').value=end;
+      const value=selected.gridSegments.find(v=>v.startCell<=start&&start<v.endCell);
+      input('kind').value=selected.kind==='bus'?'BUS':value?.state==='H'?'L':'H';
+      input('label').value=value?.label||'';
+    }
+    el('wave-inputs').oninput=e=>{
+      if(e.target===input('line')||e.target===input('action'))defaults();
+      preview();
+    };
+    el('wave-apply').onclick=()=>{
+      const next=preview();
+      if(!next||next===source)return;
+      if(!accept(valid())){
+        el('wave-apply').disabled=true;
+        error.textContent='Chart changed. Cancel and preview again.';
+        return;
+      }
+      dialog.close();
+      replace(next);
+    };
+    el('wave-copy').onclick=async()=>{
+      const done=copy.begin();
+      try{
+        const text=TCL.sliceGrid(track(),+input('start').value,+input('end').value);
+        input('wave').value=text;
+        await navigator.clipboard.writeText(text);
+        if(done(valid()))error.textContent=tr('Cells copied.','セルをコピーしました。');
+      }catch{
+        if(done(valid()))error.textContent=tr('Check the range or use Paste cells to edit the buffer.','範囲を確認してください。クリップボードが使えない場合は「セルを貼り付け」で内容を確認できます。');
+      }
+    };
+    dialog.onclose=()=>{if(!dialog.open){request.cancel();copy.cancel();result.replaceChildren();}};
+    preview();dialog.showModal();dialog.scrollTop=0;
+  }
+  el('wave-cancel').onclick=()=>dialog.close();
+  el('edit').onclick=el('adjust').onclick=()=>open('paint');
+  el('add').onclick=()=>open('add');
+  el('fit').onclick=()=>fit();
+  el('new').onclick=()=>{
+    if(current()&&confirm(tr('Start an empty Grid? Undo restores this chart.','空のグリッドを作成しますか？元に戻す操作で復元できます。')))
+      replace('@mode grid\n@step '+exactTimeText(analysis().ir.stepNs)+'\n');
+  };
+  el('mark').onclick=()=>annotate(false);
+  el('promote').onclick=()=>annotate(true);
+  brush.onchange=()=>sync();
+
+  // One SML CanvasInteraction per continuous gesture. Pointer data is geometry only.
+  const drag=new CanvasInteractionMachine(),pinch=new CanvasInteractionMachine();
+  drag.start();pinch.start();
+  let stroke,baseline;
+  function cancel(){
+    if(drag.state==='DraggingEdge'){
+      drag.send_CANCEL_DRAG();
+      stroke.rect.remove();stroke=null;
+      el('readout').textContent='';
+    }
+  }
+  const inChart=()=>current()&&brush.value!=='pan';
+  const distance=touches=>Math.hypot(touches[0].clientX-touches[1].clientX,touches[0].clientY-touches[1].clientY);
+  svgHost.addEventListener('touchstart',e=>{
+    if(!inChart())return;
+    if(e.cancelable)e.preventDefault();
+    if(e.touches.length!==2)return;
+    cancel();
+    if(pinch.state==='Ready'){
+      baseline={distance:Math.max(1,distance(e.touches)),zoom:getZoom()};
+      pinch.send_START_DRAG();
+    }
+  },{passive:false});
+  svgHost.addEventListener('touchmove',e=>{
+    if(pinch.state!=='DraggingEdge'||e.touches.length!==2||!inChart())return;
+    const [a,b]=e.touches;
+    zoomAt({clientX:(a.clientX+b.clientX)/2,clientY:(a.clientY+b.clientY)/2},baseline.zoom*distance(e.touches)/baseline.distance);
+  },{passive:true});
+  function endPinch(e){
+    if(pinch.state==='DraggingEdge'&&(!e.touches||e.touches.length<2))pinch.send_CANCEL_DRAG();
+  }
+  for(const event of ['touchend','touchcancel'])svgHost.addEventListener(event,endPinch);
+  window.addEventListener('blur',e=>{cancel();endPinch(e);});
+  window.addEventListener('keydown',e=>{if(e.key==='Escape')cancel();});
+  function cellAt(svg,x,ir,track){
+    const ns=timeAt(svg,x).tNs;
+    if(ns==null)return null;
+    const local=ns/ir.stepNs-(track.offset||0);
+    return local<0||local>=ir.maxCells?null:Math.floor(local);
+  }
+  function highlight(s,last){
+    const r=JSON.parse(s.svg.dataset.tclRegions)[0],width=(r.x1-r.x0)*s.ir.stepNs/(r.endNs-r.startNs);
+    const start=Math.floor(Math.min(s.cell,last)/s.snap)*s.snap;
+    const end=Math.min(s.ir.maxCells,(Math.floor(Math.max(s.cell,last)/s.snap)+1)*s.snap);
+    s.rect.setAttribute('x',r.x0+(start+(s.track.offset||0)-r.startNs/s.ir.stepNs)*width);
+    s.rect.setAttribute('width',(end-start)*width);
+    el('readout').textContent=s.track.id+' ['+start+', '+end+')';
+    return {start,end};
+  }
+  svgHost.addEventListener('pointerdown',e=>{
+    if(!inChart()||!e.isPrimary||e.button!==0||drag.state!=='Ready'||pinch.state!=='Ready')return;
+    const svg=svgHost.querySelector('svg'),ir=analysis().ir;
+    if(!svg||!svg.contains(e.target))return;
+    const y=new DOMPoint(e.clientX,e.clientY).matrixTransform(svg.getScreenCTM().inverse()).y;
+    const rows=[...svg.querySelectorAll('[data-wave-row]')];
+    const index=rows.findIndex(r=>y>=+r.dataset.top&&y<=+r.dataset.bottom);
+    if(index<0||!ir.tracks[index])return;
+    const row=rows[index].dataset,track=ir.tracks[index];
+    const cell=cellAt(svg,e.clientX,ir,track);
+    if(cell==null)return;
+    const rect=document.createElementNS(svg.namespaceURI,'rect');
+    for(const [name,value] of Object.entries({y:row.top,height:row.bottom-row.top,fill:'#2563eb','fill-opacity':0.2,stroke:'#2563eb','pointer-events':'none'}))rect.setAttribute(name,value);
+    e.preventDefault();
+    svgHost.setPointerCapture(e.pointerId);
+    drag.send_START_DRAG();
+    stroke={svg,ir,rect,cell,track,snap:+el('snap').value,pointer:e.pointerId,source:editor.value,token:verifier.token,tool:brush.value};
+    svg.append(rect);
+    highlight(stroke,cell);
+  });
+  svgHost.addEventListener('pointermove',e=>{
+    if(drag.state!=='DraggingEdge'||stroke.pointer!==e.pointerId)return;
+    const last=cellAt(stroke.svg,e.clientX,stroke.ir,stroke.track);
+    if(last!==null)highlight(stroke,last);
+  });
+  for(const event of ['pointercancel','lostpointercapture'])svgHost.addEventListener(event,e=>{
+    if(stroke?.pointer===e.pointerId)cancel();
+  });
+  svgHost.addEventListener('pointerup',e=>{
+    if(drag.state!=='DraggingEdge'||stroke.pointer!==e.pointerId)return;
+    const s=stroke;
+    if(!inChart()||!s.svg.isConnected||editor.value!==s.source||s.token!==verifier.token||brush.value!==s.tool)return cancel();
+    const last=cellAt(s.svg,e.clientX,s.ir,s.track);
+    if(last==null)return cancel();
+    const {start,end}=highlight(s,last);
+    s.rect.remove();stroke=null;
+    drag.send_COMMIT_DRAG();
+    if(s.tool==='annotation')return annotate(false,{start:start+(s.track.offset||0),end:end+(s.track.offset||0),track:s.track});
+    if(s.tool==='select')return open('paint',s.track,start,end);
+    const draft=TCL.editGrid(s.source,{action:'paint',line:s.track.line,start,end,kind:s.tool});
+    if(!draft.ok)notice(draft.message,true);
+    else if(draft.source!==s.source)replace(draft.source);
+  });
 }
 module.exports={install};
 
@@ -22873,6 +23386,7 @@ const {specs}=require('./webmcp.cjs');
 const features=[
   ['webmcp-toggle','WebMCP · browser AI tools','WebMCP · ブラウザAIツール','登録 有効化 enable'],
   ['verify-now','Verify timing','タイミング検証','DRC check'],
+  ['grid-adjust','Grid · edit cells and rows','Grid のセル・行を編集','phase degrees 位相 角度 90° draw clock bus pulse copy paste snap クロック パルス 電源 複製 並べ替え スナップ','chart'],
   ['grid-annotate','Annotate Grid · dimensions, highlights, notes','Grid の寸法矢印・区間の強調・注釈','t_SU t_HOLD 色 ハイライト'],
   ['grid-convert','Convert Grid to Formal','グリッド（Grid）から詳細（Formal）に変換','雛形 convert'],
   ['cli-download','Download Node CLI · tct.cjs','Node CLI を保存 · tct.cjs','help コマンド'],
@@ -22925,6 +23439,7 @@ const features=[
   ['ac-format','AC table format','AC 規格表の形式','CSV HTML Markdown'],
   ['ac-export','AC Characteristics','AC 規格表','ac-spec worst actual CSV HTML Markdown 最悪条件'],
   ['btn-md','Save DRC in Markdown','DRC結果をMarkdownで保存','MD'],
+  ['edit-drawing','Edit waves & arrows','波形・矢印を編集','annotation threshold measurement pulse train clock 寸法 パルス列 しきい値 矢印 編集 削除','chart'],
   ['add-track','Add waveform','波形を追加','signal bus clock rail power ramp pulse 信号 バス クロック 電源 ランプ パルス','chart'],
   ['edge-properties','Properties · select an edge first','プロパティ · 先にエッジを選択','polarity 極性','chart'],
   ['[data-ctool="AddMeasure"]','Measure between two events','2点間の寸法を測定','カーソル','chart'],
@@ -27856,7 +28371,9 @@ function editWaveform(source,request,parameters) {
     const names=new Set([...solved.ir.tracks.map(t=>base(t.id)),...solved.ir.params.map(p=>p.name)]);
     const events=editableEvents(solved);
     let created=[], goals=new Map();
-    if (request.action==='add') {
+    if(['annotate','sequence'].includes(request.action)) {
+      require('./drawing-edits.cjs').updateDrawing(lines,source,solved.ir,request,{time,literal,visible});
+    } else if (request.action==='add') {
       created=addTrack(lines,request,names,solved.ir.groupBlocks);
       if(request.kind==='pulse'||request.kind==='rail'){
         const last=(Math.round(time(request.time)*1e6)+Math.round(time(request.duration)*1e6))/1e6;
@@ -27905,6 +28422,136 @@ function editWaveform(source,request,parameters) {
 }
 
 module.exports={editWaveform,linkedLines};
+
+  },
+  "src/dsl/drawing-edits.cjs": function(require, module, exports) {
+'use strict';
+
+// Only offer structured editing for reversible literal forms. Leave parameter,
+// relative, labelled and commented sequences intact in the source editor.
+function requireInput(ok,message='Invalid waveform values.'){if(!ok)throw Error(message);}
+function drawingItems(source,ir){
+  const lines=source.split(/\r?\n/),items=[];
+  for(const a of [...ir.arrows,...ir.measures]){
+    const raw=lines[a.line-1];
+    const m=/^(\s*)(arrow|measure\s+\w+)\s+from\s+(\S+)\s+to\s+(\S+?)(?:\s+label\s+"([^"]*)")?(\s*(?:color\s*=\s*#[\da-fA-F]+)?\s*(?:\/\/.*)?)$/.exec(raw);
+    if(m)items.push({line:a.line,kind:'annotation',arrow:m[2]==='arrow',id:a.id||'arrow',from:m[3],to:m[4],label:m[5]||'',indent:m[1],suffix:m[6]});
+  }
+  for(const t of ir.tracks){
+    const line=t.line,head=lines[line-1],indent=head.match(/^\s*/)[0];
+    if(!['rail','clock','signal'].includes(t.kind)||head.includes('//'))continue;
+    const block=head.trimEnd().endsWith('{');
+    if(!block&&t.kind!=='clock')continue;
+    const end=block?lines.findIndex((s,i)=>i>=line&&/^\s*}/.test(s)):line;
+    if(end<0||block&&!/^\s*}\s*$/.test(lines[end]))continue;
+    const body=lines.slice(line,end).map(s=>s.trim()).filter(Boolean);
+    const item={line,id:t.id,kind:t.kind,indent,count:end-line+1+Number(block),head:head.replace(/\s*\{?\s*$/,''),rows:[],thresholds:[]};
+    if(t.kind==='clock'){
+      if(!body.every(s=>/^enable from \S+ to \S+$/.test(s)))continue;
+      item.rows=body.map(s=>[s.split(' ')[2],s.split(' ')[4]]);
+    }else if(t.kind==='rail'){
+      const range=/\(0V\.\.([\d.]+)V\)\s*\{$/.exec(head.trimEnd());
+      const start=/^0ns\s*:\s*([\d.]+)V$/.exec(body.shift());
+      if(!range||!start)continue;
+      item.initial=start[1];item.max=range[1];
+      let previous=item.initial;
+      if(!body.every(s=>{
+        const ramp=/^at (\S+) : ramp\(([\d.]+)V -> ([\d.]+)V, duration=(\S+)\)$/.exec(s);
+        const th=/^threshold (\w+) = ([\d.]+)V$/.exec(s);
+        if(th)item.thresholds.push(th.slice(1));
+        else if(ramp&&previous===ramp[2]){
+          item.rows.push([ramp[1],ramp[3],ramp[4]]);
+          previous=ramp[3];
+        }else return false;
+        return true;
+      }))continue;
+    }else{
+      const start=/^0ns\s*:\s*([LH])$/.exec(body.shift());
+      if(!start||!body.every(s=>/^(?:at )?\S+\s*:\s*[LH]$/.test(s)))continue;
+      item.initial=start[1];
+      item.rows=body.map(s=>s.replace(/^at /,'').split(/\s*:\s*/));
+    }
+    items.push(item);
+  }
+  return items.sort((a,b)=>a.line-b.line);
+}
+
+function updateDrawing(lines,source,ir,req,{time,literal,visible}){
+  const item=drawingItems(source,ir).find(i=>i.line===req.line);
+  requireInput(item,'Choose a supported waveform or annotation.');
+  const {line,kind,indent}=item;
+  if(kind==='annotation'){
+    requireInput(req.action==='annotate');
+    if(req.remove){
+      lines.splice(line-1,1);
+      return;
+    }
+    const {id,label,from,to}=req;
+    requireInput(typeof label==='string'&&!/["\r\n]/.test(label)&&!label.includes('//'),'Use a single line without quotes or //.');
+    requireInput([from,to].every(v=>typeof v==='string'&&v&&!/[\s"{}]/.test(v)&&!v.includes('//'))&&from!==to,'Choose two distinct endpoints.');
+    const arrow=/^\s*arrow\b/.test(lines[line-1]);
+    requireInput(arrow||/^[A-Za-z_]\w*$/.test(id)&&!ir.measures.some(m=>m.line!==line&&m.id===id),'Choose a unique measurement name.');
+    lines[line-1]=indent+(arrow?'arrow':'measure '+id)+' from '+from+' to '+to+(label?' label "'+label+'"':'')+item.suffix;
+    return;
+  }
+  requireInput(req.action==='sequence');
+  const body=[],voltage=v=>typeof v==='string'&&/^(?:\d+(?:\.\d+)?|\.\d+)$/.test(v)&&Number.isFinite(+v);
+  const ns=v=>{const n=time(v);requireInput(visible(n),'Place the edge inside a visible time region.');return n;};
+  let head=item.head,prev=-1;
+  if(kind==='clock'){
+    for(const [a,b] of req.rows){
+      const start=ns(a),end=ns(b);
+      requireInput(start>=prev&&end>start,'Windows must be ordered and must not overlap.');
+      body.push('enable from '+literal(start)+' to '+literal(end));
+      prev=end;
+    }
+  }else if(kind==='rail'){
+    let v=req.initial,top=+item.max;
+    requireInput(voltage(v)&&req.rows.length);
+    top=Math.max(top,+v);
+    body.push('0ns : '+v+'V');
+    for(const [a,b,d] of req.rows){
+      const start=ns(a),duration=time(d);
+      requireInput(voltage(b)&&+b!==+v&&duration>0&&start>=prev,'Ramp voltages must change and ramps must not overlap.');
+      prev=(Math.round(start*1e6)+Math.round(duration*1e6))/1e6;
+      requireInput(visible(prev),'Place the end inside a visible time region.');
+      top=Math.max(top,+b);
+      body.push('at '+literal(start)+' : ramp('+v+'V -> '+b+'V, duration='+literal(duration)+')');
+      v=b;
+    }
+    if(top>+item.max)head=head.replace(/\.\.[\d.]+V\)$/, '..'+top+'V)');
+    const names=new Set();
+    for(const [name,value] of req.thresholds){
+      requireInput(/^[A-Za-z_]\w*$/.test(name)&&!names.has(name)&&voltage(value)&&+value<=top,'Check threshold names and voltages.');
+      names.add(name);
+      body.push('threshold '+name+' = '+value+'V');
+    }
+  }else{
+    let level=req.initial;
+    requireInput(['L','H'].includes(level));
+    prev=0;
+    body.push('0ns : '+level);
+    for(const [a,b] of req.rows){
+      const start=ns(a);
+      requireInput(start>prev&&['L','H'].includes(b)&&b!==level,'Alternate levels in increasing time order.');
+      body.push('at '+literal(start)+' : '+b);
+      level=b;prev=start;
+    }
+    if(req.repeat){
+      const {start,width,period,count}=req.repeat;
+      const w=time(width),step=time(period),n=Number(count),at=ns(start);
+      requireInput(Number.isInteger(n)&&n>=1&&n<=1000&&at>prev&&w>0&&step>w,'Check pulse start, width, period and count (1–1000).');
+      for(let i=0;i<n;i++){
+        const a=Math.round(at*1e6)+i*Math.round(step*1e6),b=a+Math.round(w*1e6);
+        requireInput(visible(a/1e6)&&visible(b/1e6),'Place the end inside a visible time region.');
+        body.push('at '+literal(a/1e6)+' : '+(level==='L'?'H':'L'),'at '+literal(b/1e6)+' : '+level);
+      }
+    }
+  }
+  const replacement=body.length?[head+' {',...body.map(s=>indent+'  '+s),indent+'}']:[head];
+  lines.splice(line-1,item.count,...replacement);
+}
+module.exports={drawingItems,updateDrawing};
 
   },
   "src/dsl/properties.cjs": function(require, module, exports) {
@@ -28057,7 +28704,7 @@ function plan(source,line,patch,analyze) {
 }
 
 function previewMove(source,request,analyze) {
-  guard(['move','align'].includes(request.action),'Choose move or align.');
+  guard(['move','align','annotate','sequence'].includes(request.action),'Choose move or align.');
   const params=new Set();
   const result=editWaveform(source,request,params);
   guard(result.ok,result.message);
@@ -28097,7 +28744,7 @@ function summarize(source,next,before,after,added) {
       events.some((e,j)=>['min','typ','max','level','label','state'].some(k=>e[k]!==oldEvents[j]?.[k]));
     if (!changed) return;
     if (['signal','bus'].includes(t.kind) && !t.derivedFormula) {
-      guard(!events.some((e,j)=>j && e.typ<=events[j-1].typ && e.typ-events[j-1].typ!==oldEvents[j].typ-oldEvents[j-1].typ),
+      guard(!events.some((e,j)=>j && e.typ<=events[j-1].typ && (!oldEvents[j] || e.typ-events[j-1].typ!==oldEvents[j].typ-oldEvents[j-1].typ)),
         'Change would reorder or overlap edges on '+t.id+'.');
     }
     waves.push(t.id);
@@ -30767,7 +31414,7 @@ function solveTimingIr(ir) {
   const diagnostics = [];
 
   if (ir.mode === 'grid') {
-    const totalNs = (ir.maxCells || 1) * (ir.stepNs || 10);
+    const {startNs,endNs}=ir.scale.regions[0];
     return {
       ok: true,
       ir,
@@ -30778,7 +31425,7 @@ function solveTimingIr(ir) {
       resolvedTracks: ir.tracks,
       resolvedMeasures: [],
       resolvedNotes: ir.notes || [],
-      timeBounds: { startNs: 0, endNs: totalNs },
+      timeBounds: { startNs, endNs },
       diagnostics,
     };
   }
@@ -31144,8 +31791,9 @@ function solveTimingIr(ir) {
         const lastReg = ir.scale.regions[ir.scale.regions.length - 1];
         tEnd = lastReg.endNs;
       }
-      const gate = t.statements.find(st => st.kind === 'clock_enable');
-      let from = tStart, to = tEnd;
+      const windows = t.statements.filter(st => st.kind === 'clock_enable');
+      const gate = windows[0];
+      let from = tStart, to = tEnd, activeWindows;
       if (gate) {
         rt.gateInputs=[];
         const boundary = expr => {
@@ -31160,7 +31808,20 @@ function solveTimingIr(ir) {
         };
         from = boundary(gate.fromExpr);
         to = boundary(gate.toExpr);
-        if (from == null || to == null || from >= to || t.statements.length !== 1) continue;
+        if (from == null || to == null || from >= to || t.statements.length !== windows.length) continue;
+        // Repeated enable windows preserve oscillator phase and count only emitted edges.
+        // Only fixed boundaries and fixed pulse widths have deterministic membership.
+        if(windows.length>1){
+          const ranges=windows.map(w=>[parseTimeToNs(w.fromExpr),parseTimeToNs(w.toExpr)]);
+          if(t.jitterNs || t.commonJitter || t.dutyRange || t.highWidth ||
+             ranges.some(([a,b],i)=>!Number.isFinite(a)||!Number.isFinite(b)||a<0||a>=b||(i&&a<ranges[i-1][1]))){
+            diagnostics.push(makeDiag('SOLVER_CLOCK_WINDOWS',t.line,1,t.id,'Repeated windows need ordered fixed times and a clock with fixed duty and no jitter.','Check enable intervals.'));
+            completed.add(t.id);
+            continue;
+          }
+          to=ranges.at(-1)[1];
+          activeWindows=ranges.map(([a,b])=>[decimal(a),decimal(b)]);
+        }
         tEnd = Math.min(tEnd, to);
       }
       rt.clockEndNs=tEnd;
@@ -31233,6 +31894,7 @@ function solveTimingIr(ir) {
         continue;
       }
       // A gate or a later activity window skips cycles, never resets phase.
+      let windowIndex=0;
       const skip = Q.div(Q.sub(first,origin),rate);
       if (skip.n > 0n) origin = Q.add(origin,Q.mul(rate,Q.q((skip.n+skip.d-1n)/skip.d)));
       rt.gateClosed=!!gate && to<=tEnd;
@@ -31253,6 +31915,15 @@ function solveTimingIr(ir) {
         }
         if (Q.cmp(rise,first) < 0) continue;
         const nominalFall = Q.add(rise,high);
+        if(activeWindows){
+          while(windowIndex<activeWindows.length && Q.cmp(rise,activeWindows[windowIndex][1])>=0)windowIndex++;
+          const interval=activeWindows[windowIndex];
+          if(!interval||Q.cmp(rise,interval[0])<0)continue;
+          if(Q.cmp(nominalFall,interval[1])>0){
+            diagnostics.push(makeDiag('SOLVER_CLOCK_WINDOWS',t.line,1,t.id,'Stop would cut a high pulse.','End the interval in the low phase.'));
+            break;
+          }
+        }
         const displayOnly=!gate && !rt.dutyRange && Q.cmp(nominalFall,end)>0;
         const fall = displayOnly?end:rt.gateClosed && Q.cmp(nominalFall,limit)>0 ? limit : nominalFall;
         if(rt.gateClosed && Q.cmp(Q.add(rise,jitter),limit)>=0) rt.uncertainGate=true;
@@ -35414,8 +36085,24 @@ function renderTimingSvg(solved, drc, options = {}) {
   const budget=900-leftPad-rightPad;
   const width=regions.reduce((sum,r)=>sum+r.widthPx,0);
   const fit=compact && width>0 && regions.length*160<=budget;
-  const scale=fit ? {...ir.scale,regions:regions.map(r=>({...r,
+  let scale=fit ? {...ir.scale,regions:regions.map(r=>({...r,
     widthPx:160+(budget-160*regions.length)*r.widthPx/width}))} : ir.scale;
+  const grid=ir.mode==='grid';
+  const busColors=new Map(),legend=new Map();
+  if(grid){
+    const r=regions[0],span=Math.round((r.endNs-r.startNs)/ir.stepNs);
+    let cell=30;
+    for(const t of tracks)if(t.kind==='bus')for(const s of t.gridSegments){
+      if(s.label&&!busColors.has(s.label))busColors.set(s.label,busColors.size);
+      cell=Math.max(cell,Math.ceil((estimateTextWidth(s.label,12)+18)/(s.endCell-s.startCell)));
+    }
+    const widthPx=Math.max(r.widthPx,span*Math.min(80,cell));
+    scale={...scale,regions:[{...r,widthPx}]};
+    for(const t of tracks)if(t.kind==='bus')for(const s of t.gridSegments){
+      const available=(s.endCell-s.startCell)*widthPx/span-16;
+      if(estimateTextWidth(s.label,8.5)>available&&!legend.has(s.label))legend.set(s.label,'#'+(legend.size+1));
+    }
+  }
   const mapper = createTimeMapper(scale, leftPad);
   const titleText = ir.title || 'Timing Chart';
   const titleMinWidth = estimateTextWidth(titleText, 15) + 400;
@@ -35432,7 +36119,19 @@ function renderTimingSvg(solved, drc, options = {}) {
 
   // Compute Y layout for tracks with generous vertical breathing room
   // Stack distinct captions in the gap above the destination. A join shares one caption.
-  const arrows=solved.resolvedArrows||[],captionRows=new Map(),railPoints=new Map();
+  const arrows=[...(solved.resolvedArrows||[])],linked=new Set();
+  if(grid)for(const item of ir.annotations||[]){
+    if(item.kind!=='arrow')continue;
+    const edge=(name,cell)=>{
+      const m=/^(.+)(?:@\d+|\.(?:rising|falling)\(\d+\))$/.exec(name);
+      if(m&&tracks.some(t=>t.id===m[1]&&t.kind==='signal'))return {trackId:m[1],name,typ:cell*ir.stepNs};
+    };
+    const fromEvent=edge(item.from,item.a),toEvent=edge(item.to,item.b);
+    if(!fromEvent||!toEvent)continue;
+    arrows.push({...item,fromEvent,toEvent,label:item.text});
+    linked.add(item);
+  }
+  const captionRows=new Map(),railPoints=new Map();
   const captionKey=a=>JSON.stringify([a.toEvent.sym||a.toEvent.name,a.label]);
   for(const a of arrows){
     if(a.label){
@@ -35446,17 +36145,19 @@ function renderTimingSvg(solved, drc, options = {}) {
       railPoints.get(e.trackId).add(e.typ);
     }
   }
-  let curY = rulerY + 14;
+  let curY = rulerY + (grid?24:14);
   const trackLayouts = [];
   let lastGroup = null;
   for (const t of tracks) {
-    if (ir.mode === 'formal' && t.group && t.group !== lastGroup) {
-      lastGroup = t.group;
-      trackLayouts.push({ isGroupHeader: true, title: t.group, y: curY, height: 22 });
+    const group=ir.mode==='formal'?t.group:t.gridGroup;
+    if(!group)lastGroup=null;
+    if (group && group !== lastGroup) {
+      lastGroup = group;
+      trackLayouts.push({ isGroupHeader: true, title: group, y: curY, height: 22 });
       curY += 30;
     }
     const h = t.kind === 'rail' ? 74 : t.kind === 'bus' ? 34 : 30;
-    const gap = t.kind === 'rail' ? 22 : 18;
+    const gap = t.kind === 'rail' ? 22 : grid?12:18;
     curY+=(captionRows.get(t.id)?.size||0)*21;
     trackLayouts.push({ isGroupHeader: false, track: t, y: curY, height: h });
     curY += h + gap;
@@ -35464,6 +36165,8 @@ function renderTimingSvg(solved, drc, options = {}) {
 
   const repeatAxis = options.repeatAxis ?? Boolean(review && curY>620);
   const tracksBottomY = curY;
+  const footer=grid&&tracks.length>=8;
+  if(footer)curY+=20;
   if (repeatAxis) curY+=32;
 
   // Separate bottom lanes for Measures and DRC Failure Callouts (never over waveforms!)
@@ -35509,6 +36212,7 @@ function renderTimingSvg(solved, drc, options = {}) {
   const lanes=[];
   let laneY=curY+measureBandH+failBandH;
   for(const item of annotations) {
+    if(linked.has(item))continue;
     const x=mapper.timeToX(item.a*ir.stepNs), end=mapper.timeToX(item.b*ir.stepNs);
     const label=item.text+(item.kind==='dimension'?' · '+item.duration:'');
     // Conservative em widths also work without browser font metrics (CLI SVG).
@@ -35526,7 +36230,16 @@ function renderTimingSvg(solved, drc, options = {}) {
     lanes.push({item,x,end,center,lines,y:laneY+8});
     laneY+=34+lines.length*19;
   }
-  const totalHeight = laneY + bottomPad;
+  const legendLines=[];
+  for(const [text,key] of legend){
+    let line=key+'   ';
+    for(const ch of text){
+      if(line.length*14>totalWidth-72){legendLines.push(line);line='      ';}
+      line+=ch;
+    }
+    legendLines.push(line);
+  }
+  const totalHeight = laneY + bottomPad+legendLines.length*19;
 
   const regionMeta = escXml(
     JSON.stringify(
@@ -35664,6 +36377,20 @@ function renderTimingSvg(solved, drc, options = {}) {
     return ticks;
   }
 
+  if(grid){
+    const r=scale.regions[0];
+    const first=Math.round(r.startNs/ir.stepNs),last=Math.round(r.endNs/ir.stepNs);
+    const pitch=r.widthPx/(last-first);
+    const stride=Math.max(1,Math.ceil((String(last).length*7+6)/pitch));
+    for(let n=first;n<=last;n++){
+      const x=mapper.timeToX(n*ir.stepNs).toFixed(2);
+      out.push(`<path data-grid-cell="${n}" d="M${x} ${rulerY}V${tracksBottomY}" stroke="${theme.grid}" stroke-dasharray="${n%4?'2 4':'6 2'}"/>`);
+      if(n%stride)continue;
+      for(const y of [rulerY+14,...(footer?[tracksBottomY+12]:[])])
+        out.push(`<text x="${x}" y="${y}" font-size="10" text-anchor="middle" fill="${theme.muted}">${n}</text>`);
+    }
+    out.push(`<text x="${nameRightX}" y="${rulerY+14}" font-size="10" text-anchor="end" fill="${theme.muted}">#</text>`);
+  }
   const axisLabels=[];
   let previousRegion;
   for (const reg of mapper.layoutRegions) {
@@ -35685,7 +36412,7 @@ function renderTimingSvg(solved, drc, options = {}) {
       if(k===0 && shared) continue;
       const t = tickValues[k];
       const x = reg.x0 + ((t - reg.startNs) / (span || 1)) * reg.widthPx;
-      out.push(
+      if(!grid)out.push(
         `  <line x1="${x.toFixed(1)}" y1="${rulerY}" x2="${x.toFixed(1)}" y2="${tracksBottomY}" stroke="${theme.grid}" stroke-width="1" stroke-dasharray="3,3"/>`
       );
       out.push(
@@ -35784,6 +36511,7 @@ function renderTimingSvg(solved, drc, options = {}) {
     const menuAttr=editable ? ' data-wave-line="'+t.line+'" tabindex="0" aria-haspopup="menu" aria-label="'+escXml(t.id)+'"' : '';
     const traceAttr=options.interactive?' data-trace-track="'+escXml(t.id)+'"':'';
     const labelX = nameRightX;
+    if(grid&&t.phaseLine)out.push(`<text data-grid-phase="${t.line}" x="${labelX}" y="${yMid+16}" text-anchor="end" font-size="10" fill="${theme.measure}">${t.phaseDeg>0?'+':''}${t.phaseDeg}°</text>`);
     const full = t.name;
     const range=t.kind==='bus' ? full.match(/\[\d+:\d+\]$/)?.[0] || '' : '';
     const base=full.slice(0,full.length-range.length);
@@ -35809,7 +36537,7 @@ function renderTimingSvg(solved, drc, options = {}) {
     if (t.kind === 'rail') {
       renderRailTrack(out, t, y0, y1, mapper, theme, fit,railPoints.get(t.id));
     } else if (t.kind === 'bus') {
-      renderBusTrack(out, t, y0, y1, mapper, theme, ir.mode);
+      renderBusTrack(out, t, y0, y1, mapper, theme, ir.mode,busColors,legend);
     } else {
       renderDigitalTrack(out, t, y0, y1, mapper, theme, ir.mode);
     }
@@ -35847,6 +36575,7 @@ function renderTimingSvg(solved, drc, options = {}) {
     const l=trackLayoutMap.get(ev.trackId);
     if(!l)return null;
     const {track:t,y0,y1,yMid}=l, x=mapper.timeToX(ev.typ);
+    if(grid)return {x,y:yMid};
     if(ev.annotation&&ev.height!=null)return {x,y:y0+(y1-y0)*ev.height/100};
     if(t.kind==='rail'){
       const low=t.vMin??0, high=t.vMax??3.6;
@@ -35884,6 +36613,7 @@ function renderTimingSvg(solved, drc, options = {}) {
     if(!a||!b)continue;
     const {x:x1,y:y1}=a,{x:x2,y:y2}=b;
     const col=print?theme.fg:ar.color||palette[index%palette.length];
+    const dash=print?['6 2','2 2','8 2 2 2','10 3'][index%4]:'5 2';
     if(!arrowMarkers.has(col)){
       const id='tp-head-'+arrowMarkers.size;
       arrowMarkers.set(col,id);
@@ -35891,22 +36621,23 @@ function renderTimingSvg(solved, drc, options = {}) {
     }
     const slot=Math.round((x1+x2)/24), route=routes.get(slot)||0;
     routes.set(slot,route+1);
-    const side=x2<x1?-1:1,offset=(route%2?-1:1)*Math.ceil(route/2)*13;
+    const side=x2<x1?-1:1,offset=(route%2?-1:1)*Math.min(4,Math.ceil(route/2))*13;
     const bend=side*Math.max(18,Math.abs(x2-x1)*0.4);
     const lift=ar.fromEvent.trackId===ar.toEvent.trackId?-24-Math.abs(offset):0;
     const d=`M${x1.toFixed(1)},${y1.toFixed(1)} C${(x1+bend+offset).toFixed(1)},${(y1+lift).toFixed(1)} ${(x2-bend+offset).toFixed(1)},${(y2+lift).toFixed(1)} ${x2.toFixed(1)},${y2.toFixed(1)}`;
-    out.push(`<g data-arrow="${ar.line}" fill="none" pointer-events="none"><title>${escXml(ar.from+' → '+ar.to)}</title><path d="${d}" stroke="${theme.bg}" stroke-width="4" opacity=".8"/><path d="${d}" stroke="${col}" stroke-width="1.7" stroke-dasharray="5 2" marker-end="url(#${arrowMarkers.get(col)})"/><circle cx="${x1.toFixed(1)}" cy="${y1.toFixed(1)}" r="3" fill="${col}"/></g>`);
+    out.push(`<g data-arrow="${ar.line}" fill="none" pointer-events="none"><title>${escXml(ar.from+' → '+ar.to)}</title><path d="${d}" stroke="${theme.bg}" stroke-width="4" opacity=".8"/><path d="${d}" stroke="${col}" stroke-width="1.7" stroke-dasharray="${dash}" marker-end="url(#${arrowMarkers.get(col)})"/><circle cx="${x1.toFixed(1)}" cy="${y1.toFixed(1)}" r="3" fill="${col}"/></g>`);
     if(!ar.label)continue;
     const l=trackLayoutMap.get(ar.toEvent.trackId),key=captionKey(ar);
     const rows=captionRows.get(ar.toEvent.trackId);
     if(printedLabels.has(rows.get(key)+'/'+l.y0))continue;
     printedLabels.add(rows.get(key)+'/'+l.y0);
-    const w=Math.ceil(estimateTextWidth(ar.label,12)+16);
+    const sample=print?30:0;
+    const w=Math.ceil(estimateTextWidth(ar.label,12)+16+sample);
     const left=Math.max(leftPad,Math.min(totalWidth-w-6,(x1+x2-w)/2));
     const top=l.y0-21*(rows.get(key)+1);
-    captions.push(`<g data-arrow-label="${ar.line}" pointer-events="none"><rect x="${left}" y="${top}" width="${w}" height="18" rx="4" fill="${theme.bg}" stroke="${col}"/><text x="${left+w/2}" y="${top+13}" font-size="11" text-anchor="middle" fill="${theme.fg}">${escXml(ar.label)}</text></g>`);
+    captions.push(`<g data-arrow-label="${ar.line}" pointer-events="none"><rect x="${left}" y="${top}" width="${w}" height="18" rx="4" fill="${theme.bg}" stroke="${col}"/>${print?`<path d="M${left+5} ${top+9}h28" stroke="${col}" stroke-width="1.7" stroke-dasharray="${dash}"/>`:''}<text x="${left+(w+sample)/2}" y="${top+13}" font-size="11" text-anchor="middle" fill="${theme.fg}">${escXml(ar.label)}</text></g>`);
   }
-  out.push(...captions);
+  for(const caption of captions)out.push(caption);
 
   // Callout notes anchored cleanly above track edges
   for (const nt of solved.resolvedNotes || []) {
@@ -36072,11 +36803,13 @@ function renderTimingSvg(solved, drc, options = {}) {
     } else {
       out.push(`    <path d="M${x} ${y}v17 M${end} ${y}v17 M${x} ${y+9}H${end}" stroke="${ink}" fill="none"/>`);
       if(item.kind==='dimension') out.push(`    <path d="M${x} ${y+9}l8 -4v8z M${end} ${y+9}l-8 -4v8z"/>`);
+      else if(item.kind==='arrow')out.push(`    <path d="M${end} ${y+9}l-8 -4v8z"/>`);
       else out.push(`    <path d="M${x+1} ${y+6}H${end-1}" stroke="${print?theme.fg:item.color}" stroke-width="5"/>`);
     }
     lines.forEach((s,i)=>out.push(`    <text x="${center}" y="${y+33+i*19}">${escXml(s)}</text>`));
     out.push('  </g>');
   }
+  legendLines.forEach((s,i)=>out.push(`<text data-grid-key="${i}" x="18" y="${laneY+16+i*19}" font-size="12" fill="${theme.fg}">${escXml(s)}</text>`));
   out.push('</svg>');
   return out.join('\n');
 }
@@ -36224,6 +36957,7 @@ function renderDigitalTrack(out, track, y0, y1, mapper, theme, mode) {
       );
     }
 
+    if(lvl==='NONE'){prevLevel='X';continue;}
     if (lvl === 'X') {
       out.push(
         `  <rect x="${x0.toFixed(1)}" y="${yH}" width="${Math.max(1, x1 - x0).toFixed(1)}" height="${yL - yH}" fill="url(#tcl-hatch)" stroke="${strokeColor}" stroke-width="1.2"/>`
@@ -36239,10 +36973,11 @@ function renderDigitalTrack(out, track, y0, y1, mapper, theme, mode) {
       const ctrlX = x0 + (rcEnd - x0) * 0.25;
       pathParts.push(`Q${ctrlX.toFixed(1)},${yH.toFixed(1)} ${rcEnd.toFixed(1)},${yH.toFixed(1)}`);
     } else {
-      const tx = Math.min(x1, x0 + slewPx);
+      const tx = Math.min(x1, x0 + (mode==='grid'?2:slewPx));
       pathParts.push(`L${tx.toFixed(1)},${y.toFixed(1)}`);
     }
-    pathParts.push(`H${x1.toFixed(1)}`);
+    const stop=mode==='grid'&&next&&next.value!=='NONE'?x1-2:x1;
+    pathParts.push(`H${stop.toFixed(1)}`);
     prevLevel = lvl;
   }
 
@@ -36253,7 +36988,7 @@ function renderDigitalTrack(out, track, y0, y1, mapper, theme, mode) {
   }
 }
 
-function renderBusTrack(out, track, y0, y1, mapper, theme, mode) {
+function renderBusTrack(out, track, y0, y1, mapper, theme, mode,busColors,legend) {
   const yTop = y0 + 2;
   const yBot = y1 - 2;
   const yMid = (yTop + yBot) / 2;
@@ -36272,8 +37007,10 @@ function renderBusTrack(out, track, y0, y1, mapper, theme, mode) {
     if (x1 <= x0) continue;
 
     const state = mode === 'grid' ? ev.value : ev.state;
+    if(state==='NONE')continue;
     const isUnknown = ev.unknown || state === 'X';
-    const label = ev.label || '';
+    const original=ev.label||'';
+    const label=legend.get(original)||original;
 
     if (state === 'Z') {
       out.push(
@@ -36294,10 +37031,14 @@ function renderBusTrack(out, track, y0, y1, mapper, theme, mode) {
     ].join(' ');
 
     const strokeCol = theme===THEMES.Datasheet?theme.fg:ev.color || (state === 'TA' ? theme.threshold : theme.busStroke);
-    const fill = isUnknown || state === 'TA' ? 'url(#tcl-hatch)' : ev.color ? (theme===THEMES.Datasheet?theme.fg:ev.color) : theme.busFill;
+    const colors=theme===THEMES.Dark?['#193c52','#3f315c','#204539','#503822','#502c41']:
+      ['#dbeafe','#ede9fe','#ccfbeb','#fef3c7','#fce7f3'];
+    const tint=mode==='grid'&&label&&theme!==THEMES.Datasheet&&theme!==THEMES.Classic?
+      colors[busColors.get(original)%colors.length]:theme.busFill;
+    const fill = isUnknown || state === 'TA' ? 'url(#tcl-hatch)' : ev.color ? (theme===THEMES.Datasheet?theme.fg:ev.color) : tint;
     const fillOpacity = ev.color && !isUnknown && state !== 'TA' ? ' fill-opacity="0.16"' : '';
     const width=Math.max(0,x1-x0-bL-bR-6);
-    const size=estimateTextWidth(label,11)<=width?11:8.5;
+    const size=mode==='grid'&&estimateTextWidth(label,12)<=width?12:estimateTextWidth(label,11)<=width?11:8.5;
     let shown=label;
     if(estimateTextWidth(label,size)>width) {
       shown='';
@@ -36307,7 +37048,7 @@ function renderBusTrack(out, track, y0, y1, mapper, theme, mode) {
       }
       if(shown) shown+='…';
     }
-    const title=shown!==label?'<title>'+escXml(label)+'</title>':'';
+    const title=shown!==original?'<title>'+escXml(original)+'</title>':'';
     out.push('  <polygon points="'+pts+'" fill="'+fill+'"'+fillOpacity+' stroke="'+strokeCol+'" stroke-width="1.5">'+title+'</polygon>');
     if(shown) {
       const length=Math.min(width,estimateTextWidth(shown,size));
@@ -36408,6 +37149,8 @@ function seconds(ns) {
 }
 
 function exportSpicePwl(solved, options = {}) {
+  if(solved.ir.mode==='grid'&&solved.ir.tracks.some(t=>t.offset<0))
+    throw Error('Negative Grid times cannot be exported to PWL. Move the phase origin.');
   // Bound linear interpolation error by 0.05% of the voltage swing.
   // Include one time constant explicitly, then widen intervals as curvature falls.
   function sampleExp(start,tau,end,emit) {
@@ -36876,6 +37619,8 @@ function busLiteral(track,ev) {
 function exportVerilogTb(solved,{corner='typ'}={}) {
   if(!['min','typ','max'].includes(corner)) throw Error('Invalid SV corner.');
   const ir = solved.ir;
+  if(ir.mode==='grid'&&ir.tracks.some(t=>t.offset<0))
+    throw Error('Negative Grid times cannot be exported to SystemVerilog. Move the phase origin.');
   const modName =
     'tb_' +
     String(ir.title || 'timing_chart')
@@ -36942,6 +37687,8 @@ function exportVerilogTb(solved,{corner='typ'}={}) {
     for (const [index,ev] of evs.entries()) {
       if(ev[corner]===0 && evs[index+1]?.[corner]===0) continue;
       const tNs = ev[corner] ?? ev.typ ?? (ev.at ? ev.at.typ : 0);
+      if(ir.mode==='grid'&&t.offset&&Math.abs(tNs*1000-Math.round(tNs*1000))>1e-6)
+        throw Error('Grid phase exceeds SystemVerilog 1ps resolution.');
       if (t.kind === 'bus') {
         let val;
         try { val=busLiteral(t,ev); }
@@ -40047,6 +40794,136 @@ function choice(){
     toggle(){flag.send_TOGGLE();return flag.v.allowed;},get selected(){return flag.v.allowed;}};
 }
 module.exports={operation,flow,choice};
+
+  },
+  "src/io/drawing-editor.cjs": function(require, module, exports) {
+'use strict';
+
+// Form fields are drafts. Only the existing reviewed move can commit an edit.
+function install({TCL,editor,current,review,operation}){
+  const by=id=>document.getElementById(id),dialog=by('drawing-editor'),picker=by('drawing-item');
+  const fields=by('drawing-fields'),error=by('drawing-error'),gate=operation();
+  const el=(parent,tag,text)=>{
+    const node=document.createElement(tag);
+    if(text)node.textContent=text;
+    parent.append(node);
+    return node;
+  };
+  function button(parent,text,click){
+    const b=el(parent,'button',text);
+    b.type='button';b.onclick=click;
+    return b;
+  }
+  function input(parent,title,value='',choices){
+    const label=el(parent,'label');
+    el(label,'span',title);
+    const field=el(label,choices?'select':'input');
+    if(choices)for(const option of choices)field.add(new Option(option,option));
+    field.value=value;
+    return field;
+  }
+  function table(title,head,rows,add){
+    el(fields,'h4',title);
+    const list=el(fields,'section');
+    function insert(values){
+      const row=el(list,'div');
+      const cells=head.map((h,i)=>input(row,h,values[i],h==='Level'?['L','H']:null));
+      button(row,'Remove row',()=>row.remove());
+      return cells[0];
+    }
+    rows.forEach(insert);
+    button(fields,add,()=>insert(head.map(h=>h==='Level'?'L':'')).focus());
+    return ()=>Array.from(list.children,row=>Array.from(row.querySelectorAll('input,select'),x=>x.value.trim()));
+  }
+  function render(item,tracks){
+    error.textContent='';fields.replaceChildren();
+    by('drawing-delete').hidden=item.kind!=='annotation';
+    if(item.kind==='annotation'){
+      const id=item.arrow?null:input(fields,'Measurement name',item.id);
+      const label=input(fields,'Display label',item.label);
+      const endpoints=['from','to'].map(key=>{
+        const group=el(fields,'fieldset');
+        el(group,'legend',key==='from'?'Start point':'End point');
+        const point=/^point\(([^,]+),([^,]+?)(?:,([\d.]+)%)?\)$/.exec(item[key]);
+        const mode=input(group,'Anchor',point?'Fixed time':'Follow event',['Follow event','Fixed time']);
+        const field=input(group,'Event reference',point?'':item[key]);
+        field.setAttribute('list','drawing-events');
+        const track=input(group,'Waveform',point?.[2]||tracks[0].id,tracks.map(t=>t.id));
+        const time=input(group,'Time',point?.[1]||'');
+        const height=input(group,'Height from top (%)',point?.[3]||'');
+        mode.onchange=()=>{
+          field.parentElement.hidden=mode.selectedIndex!==0;
+          for(const f of [track,time,height])f.parentElement.hidden=mode.selectedIndex===0;
+        };
+        mode.onchange();
+        return ()=>mode.selectedIndex===0?field.value.trim():'point('+time.value.trim()+','+track.value+(height.value.trim()?','+height.value.trim()+'%':'')+')';
+      });
+      el(fields,'p','Leave the label empty for automatic measurement.');
+      return ()=>({action:'annotate',line:item.line,id:id?.value.trim(),label:label.value,
+        from:endpoints[0](),to:endpoints[1]()});
+    }
+    const rail=item.kind==='rail',clock=item.kind==='clock';
+    const init=clock?null:input(fields,rail?'Start voltage (V)':'Initial level',item.initial,rail?null:['L','H']);
+    if(clock)el(fields,'p','No windows means continuous clock. Restart keeps phase. Multiple windows require fixed times, fixed duty and no jitter.');
+    const rows=clock?table('Active windows',['Start time','Stop time'],item.rows,'Add window'):
+      rail?table('Power ramps',['Start time','End voltage (V)','Duration'],item.rows,'Add ramp'):
+      table('Signal edges',['Start time','Level'],item.rows,'Add edge');
+    const thresholds=rail?table('Thresholds',['Name','Voltage (V)'],item.thresholds,'Add threshold'):null;
+    const pulses={};
+    if(item.kind==='signal'){
+      const details=el(fields,'details');
+      el(details,'summary','Append pulse train');
+      for(const [key,title] of Object.entries({start:'Start time',width:'Pulse width',period:'Period',count:'Count'}))
+        pulses[key]=input(details,title);
+    }
+    return ()=>({action:'sequence',line:item.line,initial:init?.value.trim(),rows:rows(),thresholds:thresholds?.(),
+      repeat:Object.values(pulses).some(x=>x.value)?Object.fromEntries(Object.entries(pulses).map(([k,x])=>[k,x.value.trim()])):null});
+  }
+  by('edit-drawing').onclick=()=>{
+    const analysis=current();
+    if(!analysis)return;
+    const source=editor.value,items=TCL.drawingItems(source,analysis.ir);
+    picker.replaceChildren();
+    for(const item of items){
+      const title=item.kind==='annotation'?item.id+' · '+item.from+' → '+item.to:item.id;
+      picker.add(new Option('L'+item.line+' · '+title,String(item.line)));
+    }
+    const events=by('drawing-events');
+    events.replaceChildren();
+    for(const track of analysis.solved.resolvedTracks){
+      const trackEvents=track.kind==='rail'?track.resolvedSegments.flatMap(s=>[s.startEvent,s.endEvent]):track.resolvedEvents;
+      for(const ev of trackEvents.filter(Boolean).slice(0,250)){
+        const ref=ev.preferredRef||ev.name;
+        if(ref)events.append(new Option(ref+' · '+ev.typ+'ns',ref));
+      }
+      for(const th of track.thresholds||[])events.append(new Option('',track.id+'.cross('+th.name+')'));
+    }
+    picker.onchange=()=>{
+      const item=items[picker.selectedIndex];
+      by('drawing-preview').disabled=!item;
+      fields.replaceChildren();
+      by('drawing-delete').hidden=true;
+      error.textContent='';
+      if(!item){error.textContent='No supported items. Add a waveform first.';return;}
+      const read=render(item,analysis.solved.resolvedTracks);
+      const preview=remove=>{
+        error.textContent='';
+        const accept=gate.begin();
+        if(!accept(dialog.open&&current()===analysis&&editor.value===source)){
+          error.textContent='Chart changed. Cancel and preview again.';
+          return;
+        }
+        review({...read(),remove},dialog);
+      };
+      by('drawing-preview').onclick=()=>preview(false);
+      by('drawing-delete').onclick=()=>preview(true);
+    };
+    picker.onchange();
+    dialog.showModal();
+  };
+  by('drawing-cancel').onclick=()=>dialog.close();
+}
+module.exports={install};
 
   },
   "src/generated/action_gate/ActionGateMachine.cjs": function(require, module, exports) {
@@ -44866,6 +45743,7 @@ const ERROR_CATALOG = [
     ["PWL_VALUE", "Invalid PWL export", "Check corner and transition widths", "typ"],
     ["SDC_VALUE", "Invalid SDC export", "Check clock and port mapping", "CLK"],
     ["SOLVER_CLOCK_RANGE", "Invalid or excessive clock range", "Use at most 100000 periods", "region r : 0ns..1us"],
+    ["SOLVER_CLOCK_WINDOWS", "Ambiguous or truncated clock windows", "Use ordered, non-overlapping fixed intervals, fixed duty, no jitter and end in the low phase", "enable from 0ns to 20ns"],
     ["SOLVER_DERIVED_AMBIGUOUS", "Overlapping or nonbinary inputs", "Resolve uncertain windows and unknown levels", "0ns : L"],
     ["PARSE_GATE_DELAY_CONFLICT","Conflicting or incomplete gate delays.","Specify delay alone or both tpLH and tpHL.","signal Y (tpLH=2ns, tpHL=1ns) = BUF A"],
     ["PARSE_GATE_DELAY_NEGATIVE","Negative gate delay","Use a nonnegative time","signal Y (delay=0ns) = BUF A"],
@@ -45323,6 +46201,8 @@ function explore(source,options,run) {
 
 const TCL = {
   checkWave:(source,text,opts={})=>require('../io/wave-check.cjs').compare(source,text,opts,analyze),
+  editGrid:require('../dsl/grid-edit.cjs').editGrid,
+  sliceGrid:require('../dsl/grid-edit.cjs').sliceGrid,
   convertGrid:source=>require('../dsl/grid-tools.cjs').convert(source,analyze),
   version: VERSION,
   detectMode,
@@ -45365,6 +46245,7 @@ const TCL = {
   getProperties: (source,line) => properties.describe(source,line,analyze(source)),
   previewProperties: (source,line,patch) => properties.plan(source,line,patch,analyze),
   linkedLines,
+  drawingItems:require('../dsl/drawing-edits.cjs').drawingItems,
   previewMove:(source,request)=>properties.previewMove(source,request,analyze),
   editWaveform:(source,request)=>editWaveform(source,request),
   rewriteEventTimeAtLine,
@@ -60163,6 +61044,7 @@ exports.DppError = DppError;
     TCL: apiMod.TCL,
     EditHistoryMachine:__require('root','./src/generated/edit_history/EditHistoryMachine.cjs').EditHistoryMachine,
     choice:__require('root','./src/io/operation.cjs').choice,
+    installDrawing:__require('root','./src/io/drawing-editor.cjs').install,
     operation:__require('root','./src/io/operation.cjs').operation,
     installDesignReview: __require('root','./src/io/design-review-ui.cjs').install,
     approveLimit: __require('root','./src/io/datasheet-library.cjs').approve,
@@ -60220,7 +61102,7 @@ if (typeof process !== 'undefined' && process.versions && process.versions.node 
   if (code !== null && code !== undefined) process.exitCode = code;
 }
 </script><script>'use strict';
-const samples={"adc":"chart \"500 kSPS SAR ADC · timer to 25 MHz SPI\" {\n  scale { region sample : 0ns..2000ns width 940px }\n  signal CONVST {\n    0ns : L\n    10ns : H\n    50ns : L\n  }\n  signal BUSY {\n    0ns : L\n    after CONVST.rising + [16ns..24ns] : H\n    after BUSY.rising + [1130ns..1230ns] : L\n  }\n  signal ~CS {\n    0ns : H\n    after CONVST.rising + [1575ns..1585ns] : L\n  }\n  signal SCLK {\n    0ns : L\n    after ~CS.falling + 30ns : H\n    after SCLK.rising + 20ns : L\n  }\n  check \"Conversion guard\" : (~CS.falling - BUSY.falling) >= 20ns\n}\n","i2c":"chart \"I2C Fast-mode data setup at receiver\" {\n  scale { region bit : 0ns..2500ns width 820px }\n  signal SCL {\n    0ns : H\n    100ns : L\n    [1500ns..1550ns] : H\n    2250ns : L\n  }\n  signal SDA {\n    0ns : L\n    [1100ns..1400ns] : H\n  }\n  check \"tSU_DAT\" : (SCL.rising - SDA.rising) >= 100ns\n}\n","pmic-reset":"chart \"PMIC and active-low reset supervisor\" {\n  // Illustrative timing only. Replace values with the device specifications.\n  param t_ramp = [2ms..3ms..4ms]\n  param t_pg = [100us..200us..300us]\n  param t_reset = [10ms..12ms..15ms]\n  scale {\n    region start : 0ms..24ms width 900px\n  }\n  rail VDD (0V..3.6V) {\n    threshold V_OK = 3V\n    0ms : 0V\n    1ms : ramp(0V -> 3.3V, duration=t_ramp)\n  }\n  signal PGOOD {\n    0ms : L\n    after VDD.cross(V_OK, rising) + t_pg : H\n  }\n  signal ~RESET {\n    0ms : L\n    after PGOOD.rising + t_reset : H\n  }\n  check \"Reset hold after power good\" : (~RESET.rising - PGOOD.rising) >= 10ms\n  check \"Startup deadline\" : (~RESET.rising - VDD.cross(V_OK, rising)) <= 16ms\n}\n","power-enable":"chart \"Power enable\" {\n  param trim = 0.5ms\n  param tolerance = [0.9..1.1]\n  param wait_time = trim * tolerance\n  scale { region start : 0ms..6ms width 800px }\n  signal A {\n    0ms : L\n    [1ms..3ms] : H\n  }\n  signal B {\n    0ms : L\n    [2ms..4ms] : H\n  }\n  signal EN {\n    0ms : L\n    after all(A.rising, B.rising) + wait_time : H\n  }\n  rail V (0V..3V) {\n    0ms : 0V\n    0ms : ramp(0V -> 3V, duration=2.7ms)\n  }\n  check \"Guard\" : while (V < 2.7V) assert (EN == L)\n}\n","setup":"chart \"Data setup\" {\n  scale { region bit : 0ns..40ns width 760px }\n  signal CLK {\n    0ns : L\n    25ns : H\n    35ns : L\n  }\n  signal DATA {\n    0ns : L\n    15ns : H\n  }\n  check \"Setup\" : (CLK.rising - DATA.rising) >= 5ns\n}\n"};
+const samples={"adc":"chart \"500 kSPS SAR ADC · timer to 25 MHz SPI\" {\n  scale { region sample : 0ns..2000ns width 940px }\n  signal CONVST {\n    0ns : L\n    10ns : H\n    50ns : L\n  }\n  signal BUSY {\n    0ns : L\n    after CONVST.rising + [16ns..24ns] : H\n    after BUSY.rising + [1130ns..1230ns] : L\n  }\n  signal ~CS {\n    0ns : H\n    after CONVST.rising + [1575ns..1585ns] : L\n  }\n  signal SCLK {\n    0ns : L\n    after ~CS.falling + 30ns : H\n    after SCLK.rising + 20ns : L\n  }\n  check \"Conversion guard\" : (~CS.falling - BUSY.falling) >= 20ns\n}\n","i2c":"chart \"I2C Fast-mode data setup at receiver\" {\n  scale { region bit : 0ns..2500ns width 820px }\n  signal SCL {\n    0ns : H\n    100ns : L\n    [1500ns..1550ns] : H\n    2250ns : L\n  }\n  signal SDA {\n    0ns : L\n    [1100ns..1400ns] : H\n  }\n  check \"tSU_DAT\" : (SCL.rising - SDA.rising) >= 100ns\n}\n","pmic-reset":"chart \"PMIC and active-low reset supervisor\" {\n  // Illustrative timing only. Replace values with the device specifications.\n  param t_ramp = [2ms..3ms..4ms]\n  param t_pg = [100us..200us..300us]\n  param t_reset = [10ms..12ms..15ms]\n  scale {\n    region start : 0ms..24ms width 900px\n  }\n  rail VDD (0V..3.6V) {\n    threshold V_OK = 3V\n    0ms : 0V\n    1ms : ramp(0V -> 3.3V, duration=t_ramp)\n  }\n  signal PGOOD {\n    0ms : L\n    after VDD.cross(V_OK, rising) + t_pg : H\n  }\n  signal ~RESET {\n    0ms : L\n    after PGOOD.rising + t_reset : H\n  }\n  check \"Reset hold after power good\" : (~RESET.rising - PGOOD.rising) >= 10ms\n  check \"Startup deadline\" : (~RESET.rising - VDD.cross(V_OK, rising)) <= 16ms\n}\n","power-enable":"chart \"Power enable\" {\n  param trim = 0.5ms\n  param tolerance = [0.9..1.1]\n  param wait_time = trim * tolerance\n  scale { region start : 0ms..6ms width 800px }\n  signal A {\n    0ms : L\n    [1ms..3ms] : H\n  }\n  signal B {\n    0ms : L\n    [2ms..4ms] : H\n  }\n  signal EN {\n    0ms : L\n    after all(A.rising, B.rising) + wait_time : H\n  }\n  rail V (0V..3V) {\n    0ms : 0V\n    0ms : ramp(0V -> 3V, duration=2.7ms)\n  }\n  check \"Guard\" : while (V < 2.7V) assert (EN == L)\n}\n","setup":"chart \"Data setup\" {\n  scale { region bit : 0ns..40ns width 760px }\n  signal CLK {\n    0ns : L\n    25ns : H\n    35ns : L\n  }\n  signal DATA {\n    0ns : L\n    15ns : H\n  }\n  check \"Setup\" : (CLK.rising - DATA.rising) >= 5ns\n}\n","grid-phase":"@mode grid\n@title \"Clock phase  /  50 MHz\"\n@step 10ns\nREF _~_~_~_~_~_~\nCLK45 _~_~_~_~_~_~\nCLK90 _~_~_~_~_~_~\nCLK180 _~_~_~_~_~_~\nDATA X\"IDLE\"==X\"ADDR\"==X\"WRITE\"==X\"ACK\"==\n@phase REF 0\n@phase CLK45 45\n@phase CLK90 90\n@phase CLK180 180\n@arrow REF.rising(3) CLK90.rising(3) \"90°\"\n@dimension REF.rising(1) CLK90.rising(1) \"Δt\"\n"};
 const $=id=>document.getElementById(id);
 const {TCL,AppSessionMachine,ExportKind}=window.__TCL_RUNTIME__;
 const session=new AppSessionMachine();
@@ -60367,5 +61249,6 @@ $('review').onclick=()=>{
     message('審査資料を保存できませんでした。','Review export failed.');
   }
 };
+if(new URLSearchParams(location.search).get("sample")==="grid-phase")sample.value="grid-phase";
 load(true);
 </script><script>if(!location.hash)document.getElementById('play').scrollIntoView();</script></body></html>
