@@ -62,8 +62,9 @@
 <p><a href="download/Timing-prove.html" target="_blank" rel="noopener" data-en="Open the waveform editor in a new tab ↗">波形エディタを別タブで開く ↗</a> <span data-en="Add clocks, power ramps and pulses, then draw arrows or measure intervals. The example below stays here.">クロック・電源ランプ・パルスの追加、矢印・寸法の作図ができます。下の原稿は引き継ぎません。</span></p>
 <p data-en="Try changing 15ns to 21ns under DATA, then run the check. The example below is independent of the slider.">DATA の 15ns を 21ns に変えて検証してみましょう。上のスライダーとは独立して操作できます。</p>
 <div class="row tools">
-<label for="sample" data-en="Example">サンプル</label><select id="sample"><option value="grid-phase" data-en="Grid · Clock phase">Grid · クロック位相</option><option value="setup" selected>Setup</option><option value="i2c">I²C</option><option value="adc">SAR ADC</option><option value="pmic-reset">PMIC / Reset</option><option value="power-enable">Power enable</option><option value="hold">Hold</option><option value="voltage">Rail voltage</option><option value="01-start">FPGA startup</option></select>
-<button id="reset" data-en="Reset">初期化</button>
+<label for="sample" data-en="Example">サンプル</label><select id="sample"><option value="check-ranges" data-en="Check intervals">制約区間の表示</option><option value="check-bounds" data-en="min / max delay">最小・最大遅延と網掛け</option><option value="grid-phase" data-en="Grid · Clock phase">Grid · クロック位相</option><option value="setup" selected>Setup</option><option value="i2c">I²C</option><option value="adc">SAR ADC</option><option value="pmic-reset">PMIC / Reset</option><option value="power-enable">Power enable</option><option value="hold">Hold</option><option value="voltage">Rail voltage</option><option value="01-start">FPGA startup</option></select>
+<label for="chart-constraints" data-en="Checks on chart">図中の制約</label><select id="chart-constraints"><option value="" data-en="Hide constraints">非表示</option><option value="all" data-en="All pairs">すべての区間</option><option value="typ" data-en="typ only">typのみ</option><option value="fail" data-en="Failed pairs">違反区間のみ</option></select>
+<button id="constraint-pick" aria-haspopup="dialog" data-en="Select checks">個別設定</button><button id="reset" data-en="Reset">初期化</button>
 <button id="run" class="btn blue"><span>▶</span> <span data-en="Verify">検証する</span></button>
 </div>
 <div class="work">

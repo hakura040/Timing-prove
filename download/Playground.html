@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none';style-src 'sha256-971pnpoZpNUqwQBKz2Ai6yc2okGlVQorg7bJyPuryZ4=';script-src 'sha256-Jn9Eem+oqHROndA4wcIdeRj1WIfmJoQ0XXvtprYyyW8=' 'sha256-W92ZBbEU9MLBis6fczh2N2JbK+VuPAzqzaU+8u29UqQ=' 'sha256-LTyfjdaBS+0GV5m/nXPqoT+UVGmbXF/fZvSqX+H0W/I=';img-src data: blob:;media-src 'self';base-uri 'none';form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none';style-src 'sha256-971pnpoZpNUqwQBKz2Ai6yc2okGlVQorg7bJyPuryZ4=';script-src 'sha256-P+6eIid24RPY5rz9DIFAvf+VucZr6uXHwXb26MbdDco=' 'sha256-By0ncvjnonCkJvKNUJ31MNAjIUYB3VdwOIUNsCEKKrc=' 'sha256-LTyfjdaBS+0GV5m/nXPqoT+UVGmbXF/fZvSqX+H0W/I=';img-src data: blob:;media-src 'self';base-uri 'none';form-action 'none'">
 <title>Timing-prove · タイミング検証 / Timing verification</title>
 <link rel="icon" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA0MCA0MCI+PHJlY3Qgd2lkdGg9IjQwIiBoZWlnaHQ9IjQwIiByeD0iMTEiIGZpbGw9IiMzNTM5ZWQiLz48cGF0aCBkPSJNNiAyNmg3VjEzaDEwdjEzaDVsNi0xMSIgc3Ryb2tlPSJ3aGl0ZSIgZmlsbD0ibm9uZSIgc3Ryb2tlLXdpZHRoPSIzLjIiIHN0cm9rZS1saW5lam9pbj0icm91bmQiLz48L3N2Zz4K">
 <style>:root{--blue:#3539ed;--ink:#121930;--muted:#4d5b74;--border:#d9deea;--paper:#f6f8fc;font:16px/1.7 Inter,"Helvetica Neue",Arial,"Hiragino Kaku Gothic ProN","Noto Sans CJK JP",sans-serif;color:var(--ink);scroll-padding-top:22px}
@@ -132,8 +132,9 @@ footer strong{margin-right:auto}
 <h2 data-en="Edit a timing chart">波形を編集して検証</h2>
 <p data-en="Try changing 15ns to 21ns under DATA, then run the check. The example below is independent of the slider.">DATA の 15ns を 21ns に変えて検証してみましょう。上のスライダーとは独立して操作できます。</p>
 <div class="row tools">
-<label for="sample" data-en="Example">サンプル</label><select id="sample"><option value="grid-phase" data-en="Grid · Clock phase">Grid · クロック位相</option><option value="setup" selected>Setup</option><option value="i2c">I²C</option><option value="adc">SAR ADC</option><option value="pmic-reset">PMIC / Reset</option><option value="power-enable">Power enable</option></select>
-<button id="reset" data-en="Reset">初期化</button>
+<label for="sample" data-en="Example">サンプル</label><select id="sample"><option value="check-ranges" data-en="Check intervals">制約区間の表示</option><option value="check-bounds" data-en="min / max delay">最小・最大遅延と網掛け</option><option value="grid-phase" data-en="Grid · Clock phase">Grid · クロック位相</option><option value="setup" selected>Setup</option><option value="i2c">I²C</option><option value="adc">SAR ADC</option><option value="pmic-reset">PMIC / Reset</option><option value="power-enable">Power enable</option></select>
+<label for="chart-constraints" data-en="Checks on chart">図中の制約</label><select id="chart-constraints"><option value="" data-en="Hide constraints">非表示</option><option value="all" data-en="All pairs">すべての区間</option><option value="typ" data-en="typ only">typのみ</option><option value="fail" data-en="Failed pairs">違反区間のみ</option></select>
+<button id="constraint-pick" aria-haspopup="dialog" data-en="Select checks">個別設定</button><button id="reset" data-en="Reset">初期化</button>
 <button id="run" class="btn blue"><span>▶</span> <span data-en="Verify">検証する</span></button>
 </div>
 <div class="work">
@@ -21195,17 +21196,56 @@ function editGrid(source,req){
       }
     }else{
       const add=action==='add';
-      guard(add||t&&['paint','resize','paste'].includes(action),'Choose a row.');
+      guard(add||t&&['paint','resize','paste','invert','repeat','edgeDrag','pulseDrag'].includes(action),'Choose a row.');
       if(add)checkName();
       const original=add?[]:cells(t.gridSegments);
       const [,prefix,raw]=add?['',name+' ','']:/^(\s*\S+\s+)(.*)$/.exec(lines[idx]);
       const marks=parseWaveString(raw,ir.stepNs);
       guard((raw.match(/"/g)||[]).length%2===0,'Close quoted labels before editing.');
-      const start=action==='resize'?0:integer(req.start),kind=req.kind;
+      let start=action==='resize'?0:integer(req.start);
+      const kind=req.kind;
       const low={state:'L'},high={state:'H'};
       const pasted=action==='paste'?String(req.wave||'').trim():'';
       let values;
-      if(action==='paste'){
+      if(action==='pulseDrag'||action==='edgeDrag'){
+        const stop=integer(req.end,1),dest=integer(req.dest);
+        guard(start<stop&&stop<=original.length&&dest<original.length,'Choose a range within this row.');
+        const digital=v=>v?.state==='L'||v?.state==='H';
+        const left=original[start-1],mid=original[start],right=original[stop];
+        guard(digital(left)&&digital(mid)&&left.state!==mid.state,'Choose a High or Low edge.');
+        const pulse=action==='pulseDrag';
+        if(pulse)guard(digital(right)&&left.state===right.state&&original.slice(start,stop).every(v=>v.state===mid.state),
+          'Choose a pulse between two edges.');
+        const boundary=pulse?stop: start;
+        const target=boundary+dest-start;
+        const level=dest<start?left:pulse?right:mid;
+        const gap=dest<start?original.slice(dest-1,start):original.slice(boundary,target+1);
+        guard(dest>0&&target<original.length&&gap.every(v=>v.state===level.state&&!v.label),
+          'Keep one cell before the adjacent edge.');
+        const moved=original.slice();
+        moved.fill(dest<start?mid:left,Math.min(dest,start),Math.max(dest,start));
+        if(pulse){
+          moved.fill(left,start,stop);
+          moved.fill(mid,dest,target);
+        }
+        values=moved.slice(Math.min(start,dest),Math.max(boundary,target));
+        guard(dest!==start,'Drag to a different cell.');
+        // Only re-encode the affected interval, keeping all markers fixed.
+        start=Math.min(start,dest);
+      }else if(action==='invert'||action==='repeat'){
+        const stop=integer(req.end,1);
+        guard(start<stop&&stop<=original.length,'Choose a range within this row.');
+        const pattern=original.slice(start,stop);
+        if(action==='invert'){
+          guard(pattern.every(v=>v.state==='H'||v.state==='L'),'Only High and Low cells can be inverted.');
+          values=pattern.map(v=>({...v,state:v.state==='H'?'L':'H'}));
+        }else{
+          const count=integer(req.count,2);
+          guard(start+count*pattern.length<=10000,'Repeated range exceeds 10000 cells.');
+          // Retain segment identity within each copy, never across bus boundaries.
+          values=Array.from({length:count},()=>structuredClone(pattern)).flat();
+        }
+      }else if(action==='paste'){
         guard(pasted&&!/[\r\n]/.test(pasted)&&(pasted.match(/"/g)||[]).length%2===0,'Paste a single waveform.');
         const check=parseGridDsl('@mode grid\nDATA '+pasted);
         guard(check.ok&&check.ir.tracks.length===1&&!check.ir.grids.length&&!check.ir.highlights.length,'Paste cells without markers.');
@@ -22504,6 +22544,19 @@ const labels={
   'Edit cells':'セル編集',
   'Grid brush':'作図ツール',
   'Select range':'範囲選択',
+  'Move left edge':'左端のエッジを移動',
+  'Move pulse':'パルス移動',
+  'Select checks':'個別設定','Checks on chart':'図中の制約','Hide constraints':'非表示','All pairs':'すべての区間','typ only':'typのみ','Failed pairs':'違反区間のみ',
+  'Direct edit':'直接編集','Drag edges':'エッジをドラッグ','Box select edges':'エッジを囲んで選択',
+  'Ramp duration':'ランプ時間','Ramp voltage':'ランプ電圧','Snap to edges':'エッジに吸着',
+  'Drag across rows · Align to earliest or drag the selection':'複数行を囲み、先頭に揃えるか選択した点をドラッグ',
+  'Drag a green endpoint · horizontal time or vertical voltage':'緑の終点をドラッグ · 時間は横、電圧は縦',
+  'The snap target also moves. Choose an independent edge.':'吸着先も動きます。独立したエッジを選んでください。',
+  'Choose a High or Low edge.':'High または Low の変化点を選択してください。',
+  'Choose a pulse between two edges.':'2つのエッジに挟まれたパルスを選択してください。',
+  'Keep one cell before the adjacent edge.':'隣のエッジとの間に1セル以上残してください。',
+  'Drag between two edges to move a pulse':'エッジ間をドラッグしてパルスを移動',
+  'Drag an edge · Double-click a signal to insert · Shift+click to select':'エッジをドラッグ · 信号をダブルクリックで挿入 · Shift＋クリックで選択',
   'High':'High',
   'Low':'Low',
   'Arrow / dimension':'矢印・寸法',
@@ -22547,6 +22600,12 @@ const labels={
   'Edit waveforms, arrows and measurements':'波形・矢印・寸法の編集',
   'Item':'編集対象',
   'Literal presets and explicit annotations only. Edit linked or parameterized sequences in the source.':'直接値を指定した基本波形と手動注釈が対象です。連動・パラメータ式は原稿から編集してください。',
+  'Insert above':'上に挿入',
+  'Invert High / Low':'High / Low を反転',
+  'Repeat selection':'選択範囲を繰り返す',
+  'Total repetitions':'合計回数',
+  'Only High and Low cells can be inverted.':'High と Low のみの範囲を選択してください。',
+  'Repeated range exceeds 10000 cells.':'繰り返し後の範囲が10000セルを超えます。',
   'Remove row':'行を削除',
   'Measurement name':'寸法名',
   'Display label':'表示ラベル',
@@ -23336,7 +23395,7 @@ function install({TCL,CanvasInteractionMachine,svgHost,analysis,editor,verifier,
   const tr=(en,ja)=>document.documentElement.lang==='ja'?ja:en;
   const current=()=>ready()&&analysis()?.mode==='grid';
   const request=operation(),copy=operation();
-  const read=()=>Object.fromEntries(['action','line','kind','start','end','period','width','label','wave','name','step','group','phase','cycle'].map(k=>[k,input(k).value]));
+  const read=()=>Object.fromEntries(['action','line','kind','start','end','count','period','width','label','wave','name','step','group','phase','cycle'].map(k=>[k,input(k).value]));
   function open(action,selected,start,end){
     if(!current()||dialog.open)return;
     const source=editor.value,token=verifier.token,{ir}=analysis();
@@ -23359,7 +23418,7 @@ function install({TCL,CanvasInteractionMachine,svgHost,analysis,editor,verifier,
       input('end').value=n;
       input('label').value='';
       input('kind').value=add?'L':row?.kind==='bus'?'BUS':'H';
-      input('width').value=1;input('period').value=2;
+      input('count').value=2;input('width').value=1;input('period').value=2;
     }
     function preview(){
       const req=read(),a=req.action,k=req.kind,wave=a==='add'||a==='paint';
@@ -23368,12 +23427,16 @@ function install({TCL,CanvasInteractionMachine,svgHost,analysis,editor,verifier,
       show('phase',a==='phase');show('cycle',a==='phase');
       show('group',a==='group');
       show('name',a==='add'||a==='duplicate');
-      show('start',wave||a==='paste');show('end',wave||a==='resize');
+      const range=wave||a==='invert'||a==='repeat';
+      show('start',range||a==='paste');show('end',range||a==='resize');
+      show('count',a==='repeat');
       show('step',a==='step');show('kind',wave);
       show('period',wave&&k==='clock');show('width',wave&&['clock','pulse'].includes(k));
       show('label',wave&&k==='BUS');show('wave',a==='paste');
       el('wave-copy').hidden=a!=='paint';
       el('wave-help').textContent=a==='group'?tr('Use the same name for adjacent rows. Clear to ungroup.','隣接する行に同じ名前を指定します。空欄で解除します。'):a==='delete'?tr('Remove this entire row. Undo restores it.','行全体を削除します。元に戻す操作で復元できます。'):
+        a==='repeat'?tr('Count includes the selection. Following cells are overwritten and the row extends if needed. Markers stay fixed.','選択範囲を1回目として右側を上書きし、足りない分は行を延長します。目印は移動しません。'):
+        a==='invert'?tr('Swap High and Low in the selection only. Check edge references in the preview.','選択した High と Low を反転します。プレビューでエッジの参照先を確認してください。'):
         a==='phase'?tr('Positive delays, negative advances. 90° shifts _~ right by half a cell at 2 cells/cycle.','正で遅延、負で進み。1周期が2セルの _~ は90°で右に半セルずれます。'):
         a==='step'?tr('Changes the duration of every cell.','すべてのセルの時間が変わります。'):
         wave&&k.startsWith('RAMP')?tr('One-cell ramp, then hold. Illustrative 0–3.3 V.','先頭の1セルで変化し、その後は保持します。0〜3.3 V の作図用です。'):
@@ -23394,7 +23457,12 @@ function install({TCL,CanvasInteractionMachine,svgHost,analysis,editor,verifier,
       input('label').value=value?.label||'';
     }
     el('wave-inputs').oninput=e=>{
-      if(e.target===input('line')||e.target===input('action'))defaults();
+      if(e.target===input('line'))defaults();
+      if(e.target===input('action')){
+        const a=input('action').value;
+        // Keep the selected interval when switching between cell operations.
+        if(a==='add'||a==='resize'||a==='duplicate')defaults();
+      }
       preview();
     };
     el('wave-apply').onclick=()=>{
@@ -23474,10 +23542,17 @@ function install({TCL,CanvasInteractionMachine,svgHost,analysis,editor,verifier,
     const local=ns/ir.stepNs-(track.offset||0);
     return local<0||local>=ir.maxCells?null:Math.floor(local);
   }
+  function movedRange(s,last){
+    const shift=Math.round((last-s.cell)/s.snap)*s.snap;
+    const start=s.run.startCell+shift;
+    return {start,end:start+(s.tool==='edgeDrag'?1:s.run.endCell-s.run.startCell)};
+  }
   function highlight(s,last){
     const r=JSON.parse(s.svg.dataset.tclRegions)[0],width=(r.x1-r.x0)*s.ir.stepNs/(r.endNs-r.startNs);
-    const start=Math.floor(Math.min(s.cell,last)/s.snap)*s.snap;
-    const end=Math.min(s.ir.maxCells,(Math.floor(Math.max(s.cell,last)/s.snap)+1)*s.snap);
+    const {start,end}=s.run?movedRange(s,last):{
+      start:Math.floor(Math.min(s.cell,last)/s.snap)*s.snap,
+      end:Math.min(s.ir.maxCells,(Math.floor(Math.max(s.cell,last)/s.snap)+1)*s.snap)
+    };
     s.rect.setAttribute('x',r.x0+(start+(s.track.offset||0)-r.startNs/s.ir.stepNs)*width);
     s.rect.setAttribute('width',(end-start)*width);
     el('readout').textContent=s.track.id+' ['+start+', '+end+')';
@@ -23494,12 +23569,15 @@ function install({TCL,CanvasInteractionMachine,svgHost,analysis,editor,verifier,
     const row=rows[index].dataset,track=ir.tracks[index];
     const cell=cellAt(svg,e.clientX,ir,track);
     if(cell==null)return;
+    const moving=['edgeDrag','pulseDrag'].includes(brush.value);
+    const run=moving&&track.gridSegments.find(v=>v.startCell<=cell&&cell<v.endCell);
+    if(moving&&(!run||!['L','H'].includes(run.state)))return notice(tr('Choose a High or Low edge.','High または Low の区間を選んでください。'),true);
     const rect=document.createElementNS(svg.namespaceURI,'rect');
     for(const [name,value] of Object.entries({y:row.top,height:row.bottom-row.top,fill:'#2563eb','fill-opacity':0.2,stroke:'#2563eb','pointer-events':'none'}))rect.setAttribute(name,value);
     e.preventDefault();
     svgHost.setPointerCapture(e.pointerId);
     drag.send_START_DRAG();
-    stroke={svg,ir,rect,cell,track,snap:+el('snap').value,pointer:e.pointerId,source:editor.value,token:verifier.token,tool:brush.value};
+    stroke={svg,ir,rect,cell,track,run,snap:+el('snap').value,pointer:e.pointerId,source:editor.value,token:verifier.token,tool:brush.value};
     svg.append(rect);
     highlight(stroke,cell);
   });
@@ -23515,6 +23593,8 @@ function install({TCL,CanvasInteractionMachine,svgHost,analysis,editor,verifier,
     if(drag.state!=='DraggingEdge'||stroke.pointer!==e.pointerId)return;
     const s=stroke;
     if(!inChart()||!s.svg.isConnected||editor.value!==s.source||s.token!==verifier.token||brush.value!==s.tool)return cancel();
+    const bounds=s.svg.getBoundingClientRect();
+    if(e.clientY<bounds.top||e.clientY>bounds.bottom)return cancel();
     const last=cellAt(s.svg,e.clientX,s.ir,s.track);
     if(last==null)return cancel();
     const {start,end}=highlight(s,last);
@@ -23522,7 +23602,10 @@ function install({TCL,CanvasInteractionMachine,svgHost,analysis,editor,verifier,
     drag.send_COMMIT_DRAG();
     if(s.tool==='annotation')return annotate(false,{start:start+(s.track.offset||0),end:end+(s.track.offset||0),track:s.track});
     if(s.tool==='select')return open('paint',s.track,start,end);
-    const draft=TCL.editGrid(s.source,{action:'paint',line:s.track.line,start,end,kind:s.tool});
+    if(s.run&&start===s.run.startCell)return;
+    const draft=TCL.editGrid(s.source,s.run?
+      {action:s.tool,line:s.track.line,start:s.run.startCell,end:s.run.endCell,dest:start}:
+      {action:'paint',line:s.track.line,start,end,kind:s.tool});
     if(!draft.ok)notice(draft.message,true);
     else if(draft.source!==s.source)replace(draft.source);
   });
@@ -23540,7 +23623,7 @@ const {specs}=require('./webmcp.cjs');
 const features=[
   ['webmcp-toggle','WebMCP · browser AI tools','WebMCP · ブラウザAIツール','登録 有効化 enable'],
   ['verify-now','Verify timing','タイミング検証','DRC check'],
-  ['grid-adjust','Grid · edit cells and rows','Grid のセル・行を編集','phase degrees 位相 角度 90° draw clock bus pulse copy paste snap クロック パルス 電源 複製 並べ替え スナップ','chart'],
+  ['grid-adjust','Grid · edit cells and rows','Grid のセル・行を編集','phase degrees 位相 角度 90° draw clock bus pulse copy paste snap invert repeat selection pulse drag パルス移動 左端のエッジ 反転 繰り返し 範囲 クロック パルス 電源 複製 並べ替え スナップ','chart'],
   ['grid-annotate','Annotate Grid · dimensions, highlights, notes','Grid の寸法矢印・区間の強調・注釈','t_SU t_HOLD Δt 寸法線 補助線 点線 実線 extension lines 色 ハイライト 曲線 自由テキスト 位置 微調整 ラベル label offset curve free text'],
   ['grid-convert','Convert Grid to Formal','グリッド（Grid）から詳細（Formal）に変換','雛形 convert'],
   ['cli-download','Download Node CLI · tct.cjs','Node CLI を保存 · tct.cjs','help コマンド'],
@@ -23586,6 +23669,7 @@ const features=[
   ['btn-import','Open a chart · import SVG, VCD or CSV','原稿を開く · SVG、VCD、CSVの読込','DSL'],
   ['btn-save','Save DSL source','DSL 原稿を保存','.tpp'],
   ['btn-copy-png','Copy waveform to clipboard','波形をコピー','PNG Excel'],
+  ['chart-constraints','Checks on chart · timing limits','図中の制約・規格値の寸法表示','check DSL arrows setup hold pulse width 範囲 矢印 チェック 違反区間','chart'],
   ['timing-detail','Timing detail','検証詳細','power worst typical counterexample witness 最悪条件 標準値 反例 電源'],
   ['btn-datasheet','Datasheet SVG','白黒仕様書 SVG','monochrome print dimension 印刷 寸法線 段積み'],
   ['btn-svg','Save SVG with embedded source','原稿付きSVGを保存','export 出力'],
@@ -23593,7 +23677,9 @@ const features=[
   ['ac-format','AC table format','AC 規格表の形式','CSV HTML Markdown'],
   ['ac-export','AC Characteristics','AC 規格表','ac-spec worst actual CSV HTML Markdown 最悪条件'],
   ['btn-md','Save DRC in Markdown','DRC結果をMarkdownで保存','MD'],
-  ['edit-drawing','Edit waves & arrows','波形・矢印を編集','curve label offset 位置 微調整 注釈 annotation threshold measurement pulse train clock 寸法 パルス列 しきい値 矢印 編集 削除','chart'],
+  ['direct-tool','Box select edges · ramp duration or voltage','エッジを囲んで選択・ランプ時間と電圧','shift align multi waveform 一括 整列 複数信号 電源 傾き 終点','chart'],
+  ['edge-snap','Snap to edges','エッジに吸着','magnet スナップ 他信号','chart'],
+  ['edit-drawing','Edit waves & arrows','波形・矢印を編集','curve label offset 位置 微調整 注釈 annotation threshold measurement pulse train clock insert above double click drag パルス移動 ダブルクリック 挿入 寸法 パルス列 しきい値 矢印 編集 削除','chart'],
   ['add-track','Add waveform','波形を追加','signal bus clock rail power ramp pulse 信号 バス クロック 電源 ランプ パルス','chart'],
   ['edge-properties','Properties · select an edge first','プロパティ · 先にエッジを選択','polarity 極性','chart'],
   ['[data-ctool="AddMeasure"]','Measure between two events','2点間の寸法を測定','カーソル','chart'],
@@ -23603,6 +23689,7 @@ const features=[
 const examples={
   get_source:['Read DSL and revision or poll approval by reviewId','原稿と版番号の取得・承認結果の照会',[{},{reviewId:'<reviewId>'}]],
   check_timing:['Inspect event timeline, threshold crossings and measurements or verify candidate DSL','イベント時刻・しきい値通過・寸法の取得、候補原稿の検証',[{timeline:true},{source:'<DSL>',timeline:true}]],
+  draft_datasheet:['Draft from datasheet rules and pin connections · illustrative waveforms only','データシートの規格とピン接続から下書き · 波形は仮の値',[{boardJson:'{"parts":{"U1":{"schema":"timing-part/2","model":"Supply","revision":"Rev A","reviewStatus":"DRAFT_AI","source":{"document":"Illustrative Supply"},"pins":[{"name":"VDD","kind":"rail","direction":"out"},{"name":"PG","kind":"signal","direction":"out"}],"rules":[{"id":"tMin","name":"Minimum delay","expr":"(PG.rising - VDD.cross(GOOD, rising)) >= 0.2ms","provenance":{"page":2,"table":"Table 1","quote":"PG delay ≥ 0.2 ms","verified":false}}]}},"connections":{"U1":{"VDD":"CORE","PG":"READY"}}}'}]],
   what_if:['Try Grid phase, rail voltage and thresholds','Grid 位相・電源電圧・しきい値の試算',[{phaseRow:'CLK90',degrees:'45',cycleCells:2},{param:'t_rst',value:'9ms',baseOnly:false},{changes:[{param:'t_seq1',value:'1ms'},{param:'VDD_3V3.endVoltage',value:'3.4V'}]}]],
   sweep_range:['Sweep tolerance, delay, voltage or frequency · center / width / min / max / value','公差幅・遅延・電圧・周波数の探索 · center / width / min / max / value',[{param:'t_rst',min:'0ms',max:'2ms',step:'0.5ms',mode:'width',budget:5,baseOnly:false},{param:'f_sclk',min:'10MHz',max:'20MHz',step:'5MHz'}]],
   fix_dsl:['Normalize candidate DSL without applying','候補DSLを反映せずに正規化',[{source:'<DSL>'}]],
@@ -26115,6 +26202,8 @@ const specs={
   get_source:['Read untrusted DSL and revision. Pass reviewId for PENDING, APPROVED or REJECTED.',{reviewId:{...text,description:'ID from set_source in this session.'}},[]],
   check_timing:['Check current or candidate DSL without applying. Includes measures. Set timeline=true for all events and threshold crossings.',
     {source:sourceField,timeline:{type:'boolean',description:'Include min/typ/max event times, in ns and with units.'}},[]],
+  draft_datasheet:['Build a read-only Formal draft from cited datasheet rules and pin connections. Never infer missing limits. Stimuli and thresholds are illustrative. Review before requesting set_source.',
+    {boardJson:{...text,description:'JSON string {parts:{U1:{schema:"timing-part/2",model,revision,reviewStatus:"DRAFT_AI",source:{document},pins:[{name,kind,direction}],rules:[{id,name,expr,provenance:{page,table,quote,verified:false}}]}},connections:{U1:{pinName:"netName"}}}. Separate each part by instance.'}} ],
   what_if:['Simulate one param and value or changes:[{param,value},…] without editing. Supports delays, voltage thresholds, rail endVoltage and frequency. For Grid use phaseRow and degrees (signed decimal string) to preview a phase shift. Return candidate and revision to set_source for review.',
     {phaseRow:text,degrees:{...text,description:'Positive delays. Negative advances. Example: -22.5'},cycleCells:{type:'integer',minimum:1,maximum:65536},baseOnly:{type:'boolean'},param,value:text,changes:{type:'array',items:change,minItems:1,maxItems:128}},[]],
   sweep_range:['Explore time (0–1s), frequency or voltage. Up to 512 samples. Omit step for interval analysis or automatic sampling. Only allProved certifies the full 1 fs domain. Interval inputs default to center; value replaces the interval.',
@@ -26143,11 +26232,31 @@ function validate(schema,args) {
   }
 }
 
+// Import through the same unapproved part path as the CLI. The demo stimuli
+// exercise syntax only. Their pass/fail results are not design evidence.
+function datasheetDraft(boardJson,source,revision,TCL) {
+  if(boardJson.length>131072)return invalid('BOARD_SIZE','boardJson','Limit the draft to 128 Ki characters.');
+  let board;
+  try {board=JSON.parse(boardJson);}
+  catch {return invalid('BOARD_JSON','boardJson','Expected JSON with parts and connections.');}
+  if(!board?.parts || !board.connections || Object.keys(board).some(k=>!['parts','connections'].includes(k)))
+    return invalid('BOARD_SCHEMA','boardJson','Provide only parts and connections.');
+  try {
+    const {dsl,checks}=require('../dsl/ai-parts.cjs').scaffold(board,TCL.analyze);
+    return {status:'DRAFT_AI',revision,candidate:dsl,diff:diff(source,dsl),
+      ruleNames:checks.map(c=>c.name),requiresReview:true,
+      warning:'Unverified citations. Replace example waveforms and thresholds before checking. 未承認の出典です。検証前に仮の波形としきい値を置き換えてください。'};
+  } catch(e) {
+    return invalid(e.code||'BOARD_SCHEMA',e.path||'boardJson',e.message);
+  }
+}
+
 function run(name,args,{TCL,read,review},reviews,signal) {
   const state=read();
   if(!state) fail('revision','Chart unavailable. Finish editing and verify first.','NOT_READY');
   const {source,revision}=state;
   switch(name) {
+    case 'draft_datasheet': return datasheetDraft(args.boardJson,source,revision,TCL);
     case 'get_source': {
       if(!args.reviewId) return {revision,source};
       const decision=reviews.get(args.reviewId);
@@ -28631,12 +28740,18 @@ function drawingItems(source,ir){
       item.rows=body.map(s=>[s.split(' ')[2],s.split(' ')[4]]);
     }else if(t.kind==='rail'){
       const range=/\(0V\.\.([\d.]+)V\)\s*\{$/.exec(head.trimEnd());
+      for(const s of body){
+        const th=/^threshold (\w+) = ([\d.]+)V$/.exec(s);
+        if(!th)break;
+        item.thresholds.push(th.slice(1));
+      }
+      body.splice(0,item.thresholds.length);
       const start=/^0ns\s*:\s*([\d.]+)V$/.exec(body.shift());
       if(!range||!start)continue;
       item.initial=start[1];item.max=range[1];
       let previous=item.initial;
       if(!body.every(s=>{
-        const ramp=/^at (\S+) : ramp\(([\d.]+)V -> ([\d.]+)V, duration=(\S+)\)$/.exec(s);
+        const ramp=/^(?:at )?(\S+) : ramp\(([\d.]+)V -> ([\d.]+)V, duration=(\S+)\)$/.exec(s);
         const th=/^threshold (\w+) = ([\d.]+)V$/.exec(s);
         if(th)item.thresholds.push(th.slice(1));
         else if(ramp&&previous===ramp[2]){
@@ -28896,6 +29011,12 @@ function previewMove(source,request,analyze) {
   guard(result.ok,result.message);
   const before=analyze(source), after=analyze(result.source);
   guard(after.ok,after.diagnostics[0]?.meaning || 'Cannot resolve changes.');
+  if(request.snap){
+    const {id,index,time}=request.snap;
+    const at=r=>r.solved.resolvedTracks.find(t=>t.id===id)?.resolvedEvents[index];
+    guard([before,after].every(r=>at(r)?.min===time&&at(r)?.max===time),
+      'The snap target also moves. Choose an independent edge.');
+  }
   const plan=summarize(source,result.source,before,after);
   const lines=source.split(/\r?\n/).map(unquoted);
   plan.parameters=[...params].map(name=>{
@@ -28927,6 +29048,7 @@ function summarize(source,next,before,after,added) {
       track.resolvedSegments.flatMap(s=>s.kind==='step'?[s.startEvent]:[s.startEvent,s.endEvent]):track.resolvedEvents;
     const events=eventsOf(t),oldEvents=eventsOf(prev);
     const changed=prev.id!==t.id || events.length!==oldEvents.length ||
+      (t.kind==='rail'&&t.resolvedSegments.some((s,j)=>s.v1!==prev.resolvedSegments[j]?.v1)) ||
       events.some((e,j)=>['min','typ','max','level','label','state'].some(k=>e[k]!==oldEvents[j]?.[k]));
     if (!changed) return;
     if (['signal','bus'].includes(t.kind) && !t.derivedFormula) {
@@ -36383,6 +36505,81 @@ function renderTimingSvg(solved, drc, options = {}) {
     topPositions.set(m.line,curY+textH+(grid?6:15)+Math.max(0,m.guide.dy));
     curY+=textH+34+Math.max(0,-m.guide.dy);
   }
+  // Use only the pair selected by DRC. The overview is drawn at nominal
+  // event positions, never at a mixture of independently worst cases.
+  const inline=[],unplaced=[];
+  const hiddenChecks=new Set(options.hiddenChecks||[]);
+  if(!grid&&options.constraints){
+    const nominalPairs=new Map();
+    const order=new Map(tracks.map((t,i)=>[t.id,i]));
+    const checks=new Map(ir.checks.map(c=>[JSON.stringify([c.line,c.name]),c]));
+    // Keep floating-point subtraction noise out of the label, never the verdict.
+    const intervalText=ns=>{
+      const rounded=Number(ns.toPrecision(12));
+      return (rounded===ns?'':'≈')+exactTimeText(rounded);
+    };
+    const ref=e=>(e.preferredRef||e.name||e.trackId||'0')
+      .replace(/\.edge\((\d+),(rising|falling)\)$/,'.$2($1)')
+      .replace(/\.(rising|falling)\((\d+)\)$/,(_,k,n)=>(k==='rising'?'↑':'↓')+n)
+      .replace(/\.cross\((\w+),(rising|falling),(\d+)\)$/,(_,th,k,n)=>'.'+th+(k==='rising'?'↑':'↓')+n);
+    for(const [index,r] of (drc?.results||[]).entries()){
+      if(hiddenChecks.has(index))continue;
+      if(options.constraints==='fail'&&r.status!=='FAIL')continue;
+      const c=checks.get(JSON.stringify([r.line,r.name])),a=r.fromEvent,b=r.toEvent;
+      const visible=e=>e&&mapper.layoutRegions.some(q=>e.typ>=q.startNs&&e.typ<=q.endNs);
+      const origin=c?.evB==='@zero';
+      if(!c||!['event_diff','event_order','setup','hold','pulse_width','setup_pair','hold_pair','sequence_link'].includes(c.kind)||
+          !['PROVED','FAIL'].includes(r.status)||!Number.isFinite(c.specNs)||!visible(a)||!visible(b)||
+          !(origin||order.has(a.trackId))||!order.has(b.trackId)){
+        unplaced.push(r.name);continue;
+      }
+      const target=Math.max(order.get(a.trackId)??-1,order.get(b.trackId));
+      const op=({'>=':'≥','<=':'≤'})[c.op]||c.op;
+      const pair=(origin?'0':ref(a))+' → '+ref(b);
+      const spec=c.kind==='event_order'?c.rawExpr:'Δt '+op+' '+exactTimeText(c.specNs);
+      const type=['setup','hold','pulse_width','setup_pair','hold_pair'].includes(c.kind)&&r.name.toLowerCase()!==c.kind?' · '+c.kind:'';
+      const delta=b.typ-a.typ;
+      if(options.constraints==='typ'){
+        // Reuse measure's correlated range. Group identical pairs after
+        // filtering, retaining every specification and any failed verdict.
+        if(!a.spans||!b.spans){unplaced.push(r.name);continue;}
+        const {min,max}=differenceRange(b,a);
+        if(![min,max,delta].every(Number.isFinite)){unplaced.push(r.name);continue;}
+        const key=JSON.stringify([a.trackId,b.trackId,pair,a.typ,b.typ,min,max]);
+        let item=nominalPairs.get(key);
+        if(!item){
+          item={r,a,b,from:a.typ,to:b.typ,target:tracks[target].id,typOnly:true,
+            name:'Δt · typ '+intervalText(delta),caption:'min '+intervalText(min)+' · max '+intervalText(max),details:[]};
+          nominalPairs.set(key,item);
+          inline.push(item);
+        }
+        item.details.push(r.name+' · '+r.expr+' · '+r.status);
+        if(r.status==='FAIL'&&item.r.status!=='FAIL')item.r=r;
+        item.width=Math.ceil(Math.max(estimateTextWidth(item.name,12),estimateTextWidth(item.caption+' · FAIL',11))+32);
+        totalWidth=Math.max(totalWidth,leftPad+item.width+34);
+        continue;
+      }
+      const variable=[a,b].some(e=>e.min!==e.max);
+      // A minimum delay uses the latest launch and earliest capture.
+      // Only combine bounds that reproduce the verified interval. Shared
+      // delays may make independent extrema impossible to realize together.
+      const minimum=['>=','>'].includes(c.op);
+      const start=minimum?a.max:a.min,end=minimum?b.min:b.max;
+      const inView=t=>Number.isFinite(t)&&mapper.layoutRegions.some(q=>t>=q.startNs&&t<=q.endNs);
+      const hatched=e=>e.min===e.max||tracks[order.get(e.trackId)]?.kind==='signal';
+      const edges=variable&&(minimum||['<=','<'].includes(c.op))&&hatched(a)&&hatched(b)&&
+        inView(start)&&inView(end)&&Number.isFinite(r.worstActualNs)&&
+        Math.abs((end-start)-r.worstActualNs)<=4*Number.EPSILON*Math.max(Math.abs(end-start),Math.abs(r.worstActualNs));
+      const from=edges?start:a.typ,to=edges?end:b.typ;
+      const worst=Number.isFinite(r.worstActualNs)&&(edges||r.worstActualNs!==delta);
+      const actual=(variable||worst?'typ ':'actual ')+intervalText(delta);
+      const name=r.name+type+'  ·  '+spec+'  ·  '+actual;
+      const caption=pair+(worst?' · worst '+intervalText(r.worstActualNs):'')+(r.evaluated>1?' · worst of '+r.evaluated:'')+(r.status==='FAIL'?'  ·  FAIL':'');
+      const width=Math.ceil(Math.max(estimateTextWidth(name,12),estimateTextWidth(caption,11))+32);
+      totalWidth=Math.max(totalWidth,leftPad+width+34);
+      inline.push({r,a,b,from,to,edges,target:tracks[target].id,name,caption,width});
+    }
+  }
   const trackLayouts = [];
   let lastGroup = null;
   for (const t of tracks) {
@@ -36395,6 +36592,9 @@ function renderTimingSvg(solved, drc, options = {}) {
     }
     const h = t.kind === 'rail' ? 74 : t.kind === 'bus' ? 34 : 30;
     const gap = t.kind === 'rail' ? 22 : grid?12:18;
+    for(const d of inline)if(d.target===t.id){
+      d.y=curY+8;curY+=54;
+    }
     curY+=(captionRows.get(t.id)?.size||0)*21;
     trackLayouts.push({ isGroupHeader: false, track: t, y: curY, height: h });
     curY += h + gap;
@@ -36405,11 +36605,12 @@ function renderTimingSvg(solved, drc, options = {}) {
   const footer=(grid||clockAxis&&!repeatAxis)&&tracks.length>=8;
   if(footer)curY+=20;
   if (repeatAxis) curY+=32;
+  if(unplaced.length)curY+=20;
 
   // Separate bottom lanes for Measures and DRC Failure Callouts (never over waveforms!)
 
   const checkRows = (drc && drc.results ? drc.results : []).filter(
-    (r) => (r.status === 'FAIL' || (review && options.dimensions!==false && r.status==='PROVED' &&
+    (r,index) => !hiddenChecks.has(index) && (r.status === 'FAIL' || (review && options.dimensions!==false && r.status==='PROVED' &&
       (options.dimensions===true || !options.dimensions || options.dimensions===r.name) &&
       ir.checks.some(c=>c.line===r.line && ['event_diff','event_order'].includes(c.kind)))) && ((r.fromEvent && r.toEvent) || Number.isFinite(r.counterexample?.atNs))
   );
@@ -36978,8 +37179,10 @@ function renderTimingSvg(solved, drc, options = {}) {
     const leftX = Math.min(xA, xB);
     const rightX = Math.max(xA, xB);
     const spanPx = rightX - leftX;
-    guideLine(xA,a,y,placement?.guide,color);
-    guideLine(xB,b,y,placement?.guide,color);
+    if(placement||!inline.some(d=>d.r.status==='FAIL'&&mapper.timeToX(d.from)===xA&&mapper.timeToX(d.to)===xB)){
+      guideLine(xA,a,y,placement?.guide,color);
+      guideLine(xB,b,y,placement?.guide,color);
+    }
 
     // Leave the full span clear for narrow measurements.
     if(placement&&spanPx<30){
@@ -37012,6 +37215,44 @@ function renderTimingSvg(solved, drc, options = {}) {
     );
   }
 
+  // Put each specification inside the chart, above the lower endpoint row.
+  // Draw all leaders before text so later leaders cannot obscure earlier labels.
+  if(inline.length||unplaced.length){
+    out.push('<g data-verification="constraints" pointer-events="none">');
+    for(const d of inline){
+      const {r,a,b,y,from,to,edges}=d;
+      const p=endpoint(a)||{x:mapper.timeToX(a.typ),y:rulerY},q=endpoint(b);
+      if(edges){
+        if(a.min!==a.max)p.x=mapper.timeToX(from);
+        if(b.min!==b.max)q.x=mapper.timeToX(to);
+      }
+      if(d.typOnly&&r.status==='FAIL')d.caption+=' · FAIL';
+      const left=Math.min(p.x,q.x),right=Math.max(p.x,q.x);
+      const color=d.color=r.status==='FAIL'?theme.fail:theme.measure;
+      d.center=bound((left+right)/2,leftPad+d.width/2-12,totalWidth-d.width/2-8);
+      const narrow=right-left<26;
+      const L=narrow?left-14:left,R=narrow?right+14:right,k=narrow?-6:6;
+      if(edges||d.typOnly){
+        // Anchor the text itself to the arrow tip, not the estimated box center.
+        if(R+8+d.width<totalWidth)d.side={anchor:'start',x:R+8};
+        else if(L-8-d.width>leftPad)d.side={anchor:'end',x:L-8};
+      }
+      out.push(`<g data-constraint="${escXml(r.name)}" data-status="${r.status}" data-from-ns="${from}" data-to-ns="${to}"><title>${escXml(d.details?.join('\n')||r.expr||r.name)}</title>`);
+      guideLine(p.x,p,y,null,color);
+      guideLine(q.x,q,y,null,color);
+      out.push(`<path d="M${L} ${y}H${R} M${left} ${y-5}v10 M${right} ${y-5}v10" fill="none" stroke="${color}" stroke-width="1.5"/>`);
+      out.push(`<path d="M${left} ${y}l${k} -3v6z M${right} ${y}l${-k} -3v6z" fill="${color}"/></g>`);
+    }
+    for(const {r,y,center,width,name,caption,color,side} of inline){
+      const x=side?.x??center,base=side?y+4:y+18;
+      const box=side?(side.anchor==='start'?x-4:x-width+4):center-width/2;
+      out.push(`<g data-constraint-label="${escXml(r.name)}" text-anchor="${side?.anchor||'middle'}"><rect x="${box}" y="${base-13}" width="${width}" height="33" rx="5" fill="${theme.bg}" fill-opacity=".97"/>`);
+      out.push(`<text x="${x}" y="${base}" font-size="12" font-weight="700" fill="${color}">${escXml(name)}</text>`);
+      out.push(`<text x="${x}" y="${base+14}" font-size="11" fill="${theme.fg}">${escXml(caption)}</text></g>`);
+    }
+    if(unplaced.length)out.push(`<text x="16" y="${curY-5}" font-size="11" fill="${theme.muted}">Checks without visible pairs: ${unplaced.length}<title>${escXml(unplaced.join(', '))}</title></text>`);
+    out.push('</g>');
+  }
   // Bottom lane 1: Dimension arrows (measures)
   let rowY = curY + 20;
   for(const d of dimensions){
@@ -41212,13 +41453,15 @@ function install({TCL,editor,current,review,operation}){
   function table(title,head,rows,add){
     el(fields,'h4',title);
     const list=el(fields,'section');
-    function insert(values){
+    function insert(values,before){
       const row=el(list,'div');
       const cells=head.map((h,i)=>input(row,h,values[i],h==='Level'?['L','H']:null));
+      if(before)list.insertBefore(row,before);
+      button(row,'Insert above',()=>insert(head.map(h=>h==='Level'?'L':''),row).focus());
       button(row,'Remove row',()=>row.remove());
       return cells[0];
     }
-    rows.forEach(insert);
+    rows.forEach(values=>insert(values));
     button(fields,add,()=>insert(head.map(h=>h==='Level'?'L':'')).focus());
     return ()=>Array.from(list.children,row=>Array.from(row.querySelectorAll('input,select'),x=>x.value.trim()));
   }
@@ -41268,10 +41511,32 @@ function install({TCL,editor,current,review,operation}){
     return ()=>({action:'sequence',line:item.line,initial:init?.value.trim(),rows:rows(),thresholds:thresholds?.(),
       repeat:Object.values(pulses).some(x=>x.value)?Object.fromEntries(Object.entries(pulses).map(([k,x])=>[k,x.value.trim()])):null});
   }
-  by('edit-drawing').onclick=()=>{
+  by('edit-drawing').onclick=()=>open();
+  function open(hit){
     const analysis=current();
     if(!analysis)return;
     const source=editor.value,items=TCL.drawingItems(source,analysis.ir);
+    if(hit){
+      const item=items.find(it=>it.kind==='signal'&&it.line===hit.track.line);
+      const {parseTimeToNs,exactTimeText}=require('../ir/units.cjs');
+      if(!item||item.rows.some(([t])=>!Number.isFinite(parseTimeToNs(t))))return false;
+      const events=hit.track.resolvedEvents;
+      if(events.length!==item.rows.length+1||hit.t< hit.region.startNs||hit.t>hit.region.endNs||
+          events.some(e=>e.typ===hit.t||e.min!==e.max))return false;
+      const i=events.findLastIndex(e=>e.typ<hit.t);
+      if(i<0)return false;
+      const level=events[i].level,next=events[i+1];
+      const rows=[[exactTimeText(hit.t),level==='L'?'H':'L']];
+      // Preserve every subsequent transition by inserting a return edge.
+      if(next){
+        const stop=Math.min(next.typ,hit.region.endNs);
+        const back=Math.round((hit.t+(stop-hit.t)/2)*1e6)/1e6;
+        if(back<=hit.t||back>=stop)return false;
+        rows.push([exactTimeText(back),level]);
+      }
+      item.rows.splice(i,0,...rows);
+      hit.index=i;
+    }
     picker.replaceChildren();
     for(const item of items){
       const title=item.kind==='annotation'?item.id+' · '+item.from+' → '+item.to:item.id;
@@ -41317,12 +41582,212 @@ function install({TCL,editor,current,review,operation}){
       by('drawing-preview').onclick=()=>preview(false);
       by('drawing-delete').onclick=()=>preview(true);
     };
+    if(hit)picker.value=String(hit.track.line);
     picker.onchange();
     dialog.showModal();
-  };
+    if(hit){
+      const focus=fields.querySelector('section').children[hit.index].querySelector('input');
+      focus.focus();focus.select();
+    }
+    return true;
+  }
   by('drawing-cancel').onclick=()=>dialog.close();
+  return (track,t,region)=>open({track,t,region});
 }
 module.exports={install};
+
+// Geometry only. The existing CanvasInteraction machine owns the gesture,
+// and reviewMove owns the single apply/undo transaction.
+function canvasTools({byId,TCL,host,editor,analysis,selection,sync,review,notice}){
+  const {parseTimeToNs,exactTimeText,snapTimeNs}=require('../ir/units.cjs');
+  const tool=byId('direct-tool'),magnet=byId('edge-snap');
+  const point=(svg,e)=>new DOMPoint(e.clientX,e.clientY).matrixTransform(svg.getScreenCTM().inverse());
+  const ja=()=>document.documentElement.lang==='ja';
+  function syncTools(){
+    const svg=host.querySelector('svg');
+    if(!svg)return;
+    const active=!byId('edge-bar').hidden&&tool.value!=='normal';
+    host.classList.toggle('direct-drag',active);
+    svg.querySelectorAll('[data-ramp-end]').forEach(n=>n.remove());
+    if(!active||tool.value==='box')return;
+    const regions=JSON.parse(svg.dataset.tclRegions);
+    const rows=new Map(Array.from(svg.querySelectorAll('[data-wave-row]'),r=>[r.dataset.waveRow,r.dataset]));
+    const {ir,solved}=analysis();
+    if(!solved||!ir.tracks.some(t=>t.kind==='rail'))return;
+    for(const item of TCL.drawingItems(editor.value,ir)){
+      if(item.kind!=='rail'||!item.rows.every(([a,,d])=>[a,d].every(t=>Number.isFinite(parseTimeToNs(t)))))continue;
+      const row=rows.get(item.id),track=solved.resolvedTracks.find(t=>t.line===item.line);
+      if(!row||!track)continue;
+      const segments=track.resolvedSegments.filter(s=>s.kind==='ramp');
+      if(segments.length!==item.rows.length)continue;
+      segments.forEach((seg,index)=>{
+        const start=seg.startEvent.typ,end=seg.endEvent.typ;
+        const region=regions.find(r=>end>=r.startNs&&end<=r.endNs);
+        if(!region)return;
+        const x=region.x0+(end-region.startNs)*(region.x1-region.x0)/(region.endNs-region.startNs);
+        const y=row.bottom-(row.bottom-row.top)*seg.v1/Number(item.max);
+        const dot=document.createElementNS(svg.namespaceURI,'circle');
+        for(const [key,v] of Object.entries({'data-ramp-end':item.id,cx:x,cy:y,r:7,stroke:'white',fill:'#0f9386',cursor:tool.value==='voltage'?'ns-resize':'ew-resize'}))dot.setAttribute(key,v);
+        dot.ramp={item,index,start,end,row,region,v0:seg.v0};
+        svg.append(dot);
+      });
+    }
+  }
+  function begin(svg,e){
+    if(tool.value==='normal'||byId('edge-bar').hidden)return;
+    const from=point(svg,e);
+    if(tool.value==='box'){
+      const rect=document.createElementNS(svg.namespaceURI,'rect');
+      for(const [k,v] of Object.entries({fill:'#2563eb','fill-opacity':0.13,stroke:'#2563eb','pointer-events':'none'}))rect.setAttribute(k,v);
+      svg.append(rect);
+      return {mode:'box',svg,from,rect};
+    }
+    if(!e.target.ramp)return;
+    const dot=e.target,{row,item,region,start,v0}=dot.ramp;
+    const guide=document.createElementNS(svg.namespaceURI,'line');
+    const x1=region.x0+(start-region.startNs)*(region.x1-region.x0)/(region.endNs-region.startNs);
+    const y1=row.bottom-(row.bottom-row.top)*v0/Number(item.max);
+    for(const [k,v] of Object.entries({x1,y1,x2:dot.getAttribute('cx'),y2:dot.getAttribute('cy'),
+      stroke:'#0f9386','stroke-width':3,'pointer-events':'none'}))guide.setAttribute(k,v);
+    if(start>=region.startNs)svg.insertBefore(guide,dot);
+    return {mode:tool.value,svg,from,dot,guide,...dot.ramp};
+  }
+  function update(d,e,pos){
+    const p=point(d.svg,e);
+    if(d.mode==='box'){
+      const x=Math.min(p.x,d.from.x),y=Math.min(p.y,d.from.y),width=Math.abs(p.x-d.from.x),height=Math.abs(p.y-d.from.y);
+      for(const [k,v] of Object.entries({x,y,width,height}))d.rect.setAttribute(k,v);
+      return {x,y,width,height};
+    }
+    const {row,dot,item,region}=d;
+    if(d.mode==='voltage'){
+      const y=Math.max(+row.top,Math.min(+row.bottom,p.y));
+      dot.setAttribute('cy',y);d.guide.setAttribute('y2',y);
+      const volts=Number((item.max*(row.bottom-y)/(row.bottom-row.top)).toFixed(3));
+      return {value:String(volts),text:item.id+' · '+volts+' V'};
+    }
+    const end=e.altKey?pos.tNs:snapTimeNs(pos.tNs,pos.nsPerPx);
+    if(end<region.startNs||end>region.endNs||end<=d.start)return {};
+    dot.setAttribute('cx',region.x0+(end-region.startNs)*(region.x1-region.x0)/(region.endNs-region.startNs));
+    d.guide.setAttribute('x2',dot.getAttribute('cx'));
+    const value=exactTimeText(Math.round((end-d.start)*1e6)/1e6);
+    return {value,text:item.id+' · Δt '+value};
+  }
+  function finish(d,e,pos){
+    const result=update(d,e,pos);
+    if(d.mode==='box'){
+      const {x,y,width,height}=result;
+      const hits=Array.from(d.svg.querySelectorAll('.tcl-handle[data-line]:not(.clock-anchor)'))
+        .filter(h=>+h.getAttribute('cx')>=x&&+h.getAttribute('cx')<=x+width&&+h.getAttribute('cy')>=y&&+h.getAttribute('cy')<=y+height)
+        .sort((a,b)=>a.dataset.timeNs-b.dataset.timeNs);
+      selection.clear();
+      for(const h of hits)selection.add(+h.dataset.line);
+      tool.value='normal';
+      sync();
+      return;
+    }
+    if(!result.value)return notice(ja()?'同じ表示区間で開始後の時刻を選んでください。':'Choose an end after the start in this region.',true);
+    const rows=d.item.rows.map(row=>row.slice());
+    rows[d.index][d.mode==='voltage'?1:2]=result.value;
+    review({...d.item,action:'sequence',rows,caption:result.text});
+  }
+  function targets(svg,sourceLine,excluded){
+    if(!magnet.checked)return [];
+    const tracks=analysis().solved.resolvedTracks;
+    const owns=(t,line)=>t.kind==='rail'?t.resolvedSegments.some(s=>s.startEvent?.line===line):t.resolvedEvents?.some(v=>v.line===line);
+    const origin=tracks.find(t=>t.kind!=='clock'&&owns(t,sourceLine));
+    const regions=JSON.parse(svg.dataset.tclRegions);
+    const list=[];
+    for(const t of tracks){
+      if(t===origin||!['clock','signal','bus'].includes(t.kind))continue;
+      for(const [index,v] of t.resolvedEvents.entries()){
+        if(v.iteration||excluded.has(v.line)||v.min!==v.max||!Number.isFinite(v.typ)||v.typ<=0)continue;
+        if(!regions.some(r=>v.typ>=r.startNs&&v.typ<=r.endNs))continue;
+        list.push({id:t.id,index,time:v.typ,ref:v.preferredRef||v.name||t.id});
+      }
+    }
+    return list;
+  }
+  function snap(ctx,pos,e){
+    const raw=ctx.pulse?ctx.pulse.a.typ+pos.tNs-ctx.pulse.origin:pos.tNs;
+    if(e.altKey)return {time:raw};
+    const region=ctx.regions?.find(r=>pos.tNs>=r.startNs&&pos.tNs<=r.endNs);
+    let match;
+    if(region&&magnet.checked){
+      for(const v of ctx.targets){
+        if(v.time<region.startNs||v.time>region.endNs)continue;
+        const dist=Math.abs(v.time-raw);
+        if(dist<=pos.nsPerPx*8&&(!match||dist<Math.abs(match.time-raw)))match=v;
+      }
+    }
+    return {match,time:match?.time??snapTimeNs(raw,pos.nsPerPx)};
+  }
+  return {syncTools,begin,update,finish,targets,snap};
+}
+module.exports.canvasTools=canvasTools;
+
+// View-only choices survive re-analysis of the same check, even after reordering.
+module.exports.checkVisibility=function(button,redraw){
+  const {choice}=require('./operation.cjs');
+  const choices=new Map();
+  let rows=[];
+  const dialog=document.createElement('dialog');
+  dialog.id='constraint-picker';
+  dialog.style.cssText='max-width:min(90vw,44rem);max-height:75vh;overflow:auto;border:1px solid #8999ac;border-radius:10px;color:var(--fg,CanvasText);background:var(--panel,Canvas)';
+  document.body.append(dialog);
+  function sync(analysis,reset=false){
+    if(reset)choices.clear();
+    const counts=new Map();
+    rows=(analysis?.drc?.results||[]).map(({name,expr})=>{
+      const id=JSON.stringify([name,expr]),n=counts.get(id)||0;
+      counts.set(id,n+1);
+      return {name,expr,key:id+n};
+    });
+    const keys=new Set(rows.map(row=>row.key));
+    for(const key of choices.keys())if(!keys.has(key))choices.delete(key);
+    button.disabled=!rows.length;
+  }
+  const visible=key=>choices.get(key)?.selected??true;
+  function set(key,value){
+    if(!choices.has(key))choices.set(key,choice());
+    choices.get(key).set(value);
+  }
+  button.onclick=()=>{
+    const ja=document.documentElement.lang.startsWith('ja');
+    dialog.replaceChildren();
+    function add(parent,tag,text){
+      const el=document.createElement(tag);
+      el.textContent=text||'';
+      parent.append(el);
+      return el;
+    }
+    add(dialog,'strong',ja?'図中の制約 · 個別設定':'Checks on chart · Select checks');
+    add(dialog,'p',ja?'表示のみ変更します。すべての制約を検証します。':'Visibility only. All checks still run.');
+    const list=add(dialog,'div');
+    list.style.cssText='overflow:auto;max-height:45vh;margin-bottom:12px';
+    const inputs=rows.map(({name,expr,key})=>{
+      const label=add(list,'label');
+      label.style.cssText='display:block;padding:8px;white-space:normal;overflow-wrap:anywhere;cursor:pointer';
+      const input=add(label,'input');
+      input.type='checkbox';
+      input.checked=visible(key);
+      input.onchange=()=>{set(key,input.checked);redraw();};
+      add(label,'b',' '+name);
+      add(label,'span','  ·  '+(expr||''));
+      return input;
+    });
+    for(const on of [true,false]){
+      const action=add(dialog,'button',on?(ja?'すべてオン':'Select all'):(ja?'すべてオフ':'Clear all'));
+      action.onclick=()=>{
+        inputs.forEach((input,i)=>{input.checked=on;set(rows[i].key,on);});
+        redraw();
+      };
+    }
+    add(dialog,'button',ja?'閉じる':'Close').onclick=()=>dialog.close();
+    dialog.showModal();
+  };
+  return {sync,hidden:()=>rows.flatMap(({key},i)=>visible(key)?[]:[i])};
+};
 
   },
   "src/generated/action_gate/ActionGateMachine.cjs": function(require, module, exports) {
@@ -46331,6 +46796,7 @@ function renderAnalysis(res, source, opts = {}) {
     deferTitles: Boolean(opts.deferTitles),
     view: ['worst','witness','typical'].includes(opts.view)?opts.view:undefined,
     dimensions:opts.dimensions,
+    constraints:opts.constraints,hiddenChecks:opts.hiddenChecks,
     repeatAxis:opts.repeatAxis,
     compact:opts.compact,
   });
@@ -61443,6 +61909,8 @@ exports.DppError = DppError;
     TCL: apiMod.TCL,
     EditHistoryMachine:__require('root','./src/generated/edit_history/EditHistoryMachine.cjs').EditHistoryMachine,
     choice:__require('root','./src/io/operation.cjs').choice,
+    checkVisibility:__require('root','./src/io/drawing-editor.cjs').checkVisibility,
+    canvasTools:__require('root','./src/io/drawing-editor.cjs').canvasTools,
     installDrawing:__require('root','./src/io/drawing-editor.cjs').install,
     operation:__require('root','./src/io/operation.cjs').operation,
     installDesignReview: __require('root','./src/io/design-review-ui.cjs').install,
@@ -61501,7 +61969,7 @@ if (typeof process !== 'undefined' && process.versions && process.versions.node 
   if (code !== null && code !== undefined) process.exitCode = code;
 }
 </script><script>'use strict';
-const samples={"adc":"chart \"500 kSPS SAR ADC · timer to 25 MHz SPI\" {\n  scale { region sample : 0ns..2000ns width 940px }\n  signal CONVST {\n    0ns : L\n    10ns : H\n    50ns : L\n  }\n  signal BUSY {\n    0ns : L\n    after CONVST.rising + [16ns..24ns] : H\n    after BUSY.rising + [1130ns..1230ns] : L\n  }\n  signal ~CS {\n    0ns : H\n    after CONVST.rising + [1575ns..1585ns] : L\n  }\n  signal SCLK {\n    0ns : L\n    after ~CS.falling + 30ns : H\n    after SCLK.rising + 20ns : L\n  }\n  check \"Conversion guard\" : (~CS.falling - BUSY.falling) >= 20ns\n}\n","i2c":"chart \"I2C Fast-mode data setup at receiver\" {\n  scale { region bit : 0ns..2500ns width 820px }\n  signal SCL {\n    0ns : H\n    100ns : L\n    [1500ns..1550ns] : H\n    2250ns : L\n  }\n  signal SDA {\n    0ns : L\n    [1100ns..1400ns] : H\n  }\n  check \"tSU_DAT\" : (SCL.rising - SDA.rising) >= 100ns\n}\n","pmic-reset":"chart \"PMIC and active-low reset supervisor\" {\n  // Illustrative timing only. Replace values with the device specifications.\n  param t_ramp = [2ms..3ms..4ms]\n  param t_pg = [100us..200us..300us]\n  param t_reset = [10ms..12ms..15ms]\n  scale {\n    region start : 0ms..24ms width 900px\n  }\n  rail VDD (0V..3.6V) {\n    threshold V_OK = 3V\n    0ms : 0V\n    1ms : ramp(0V -> 3.3V, duration=t_ramp)\n  }\n  signal PGOOD {\n    0ms : L\n    after VDD.cross(V_OK, rising) + t_pg : H\n  }\n  signal ~RESET {\n    0ms : L\n    after PGOOD.rising + t_reset : H\n  }\n  check \"Reset hold after power good\" : (~RESET.rising - PGOOD.rising) >= 10ms\n  check \"Startup deadline\" : (~RESET.rising - VDD.cross(V_OK, rising)) <= 16ms\n}\n","power-enable":"chart \"Power enable\" {\n  param trim = 0.5ms\n  param tolerance = [0.9..1.1]\n  param wait_time = trim * tolerance\n  scale { region start : 0ms..6ms width 800px }\n  signal A {\n    0ms : L\n    [1ms..3ms] : H\n  }\n  signal B {\n    0ms : L\n    [2ms..4ms] : H\n  }\n  signal EN {\n    0ms : L\n    after all(A.rising, B.rising) + wait_time : H\n  }\n  rail V (0V..3V) {\n    0ms : 0V\n    0ms : ramp(0V -> 3V, duration=2.7ms)\n  }\n  check \"Guard\" : while (V < 2.7V) assert (EN == L)\n}\n","setup":"chart \"Data setup\" {\n  scale { region bit : 0ns..40ns width 760px }\n  signal CLK {\n    0ns : L\n    25ns : H\n    35ns : L\n  }\n  signal DATA {\n    0ns : L\n    15ns : H\n  }\n  check \"Setup\" : (CLK.rising - DATA.rising) >= 5ns\n}\n","grid-phase":"@mode grid\n@title \"Clock phase  /  50 MHz\"\n@step 10ns\nREF _~_~_~_~_~_~\nCLK45 _~_~_~_~_~_~\nCLK90 _~_~_~_~_~_~\nCLK180 _~_~_~_~_~_~\nDATA X\"IDLE\"==X\"ADDR\"==X\"WRITE\"==X\"ACK\"==\n@phase REF 0\n@phase CLK45 45\n@phase CLK90 90\n@phase CLK180 180\n@arrow REF.rising(3) CLK90.rising(3) \"90°\"\n@dimension REF.rising(1) CLK90.rising(1) \"Δt\"\n"};
+const samples={"adc":"chart \"500 kSPS SAR ADC · timer to 25 MHz SPI\" {\n  scale { region sample : 0ns..2000ns width 940px }\n  signal CONVST {\n    0ns : L\n    10ns : H\n    50ns : L\n  }\n  signal BUSY {\n    0ns : L\n    after CONVST.rising + [16ns..24ns] : H\n    after BUSY.rising + [1130ns..1230ns] : L\n  }\n  signal ~CS {\n    0ns : H\n    after CONVST.rising + [1575ns..1585ns] : L\n  }\n  signal SCLK {\n    0ns : L\n    after ~CS.falling + 30ns : H\n    after SCLK.rising + 20ns : L\n  }\n  check \"Conversion guard\" : (~CS.falling - BUSY.falling) >= 20ns\n}\n","i2c":"chart \"I2C Fast-mode data setup at receiver\" {\n  scale { region bit : 0ns..2500ns width 820px }\n  signal SCL {\n    0ns : H\n    100ns : L\n    [1500ns..1550ns] : H\n    2250ns : L\n  }\n  signal SDA {\n    0ns : L\n    [1100ns..1400ns] : H\n  }\n  check \"tSU_DAT\" : (SCL.rising - SDA.rising) >= 100ns\n}\n","pmic-reset":"chart \"PMIC and active-low reset supervisor\" {\n  // Illustrative timing only. Replace values with the device specifications.\n  param t_ramp = [2ms..3ms..4ms]\n  param t_pg = [100us..200us..300us]\n  param t_reset = [10ms..12ms..15ms]\n  scale {\n    region start : 0ms..24ms width 900px\n  }\n  rail VDD (0V..3.6V) {\n    threshold V_OK = 3V\n    0ms : 0V\n    1ms : ramp(0V -> 3.3V, duration=t_ramp)\n  }\n  signal PGOOD {\n    0ms : L\n    after VDD.cross(V_OK, rising) + t_pg : H\n  }\n  signal ~RESET {\n    0ms : L\n    after PGOOD.rising + t_reset : H\n  }\n  check \"Reset hold after power good\" : (~RESET.rising - PGOOD.rising) >= 10ms\n  check \"Startup deadline\" : (~RESET.rising - VDD.cross(V_OK, rising)) <= 16ms\n}\n","power-enable":"chart \"Power enable\" {\n  param trim = 0.5ms\n  param tolerance = [0.9..1.1]\n  param wait_time = trim * tolerance\n  scale { region start : 0ms..6ms width 800px }\n  signal A {\n    0ms : L\n    [1ms..3ms] : H\n  }\n  signal B {\n    0ms : L\n    [2ms..4ms] : H\n  }\n  signal EN {\n    0ms : L\n    after all(A.rising, B.rising) + wait_time : H\n  }\n  rail V (0V..3V) {\n    0ms : 0V\n    0ms : ramp(0V -> 3V, duration=2.7ms)\n  }\n  check \"Guard\" : while (V < 2.7V) assert (EN == L)\n}\n","setup":"chart \"Data setup\" {\n  scale { region bit : 0ns..40ns width 760px }\n  signal CLK {\n    0ns : L\n    25ns : H\n    35ns : L\n  }\n  signal DATA {\n    0ns : L\n    15ns : H\n  }\n  check \"Setup\" : (CLK.rising - DATA.rising) >= 5ns\n}\n","grid-phase":"@mode grid\n@title \"Clock phase  /  50 MHz\"\n@step 10ns\nREF _~_~_~_~_~_~\nCLK45 _~_~_~_~_~_~\nCLK90 _~_~_~_~_~_~\nCLK180 _~_~_~_~_~_~\nDATA X\"IDLE\"==X\"ADDR\"==X\"WRITE\"==X\"ACK\"==\n@phase REF 0\n@phase CLK45 45\n@phase CLK90 90\n@phase CLK180 180\n@arrow REF.rising(3) CLK90.rising(3) \"90°\"\n@dimension REF.rising(1) CLK90.rising(1) \"Δt\"\n","check-ranges":"@mode formal\nchart \"Startup timing\" {\n  scale { region boot : 0ns..100ns width 650px }\n  rail VDD (0V..4V) {\n    threshold GOOD = 2V\n    0ns : 0V\n    at 10ns : ramp(0V -> 3V, duration=30ns)\n  }\n  signal EN {\n    0ns : L\n    45ns : H\n  }\n  signal RESET_N {\n    0ns : L\n    60ns : H\n  }\n  signal SYNC {\n    0ns : L\n    75ns : H\n  }\n  check \"Supply ready\" : EN.rising(1) - VDD.cross(GOOD, rising) >= 10ns\n  check \"Reset delay\" : RESET_N.rising(1) - EN.rising(1) >= 10ns\n}\n","check-bounds":"@mode formal\nchart \"Power good and reset propagation\" {\n  param t_pd = [1.5ns..4.5ns]\n  scale { region power : 0ns..50ns width 800px }\n  signal PG1 {\n    0ns : L\n    5ns : H\n    30ns : L\n  }\n  signal PG2 {\n    0ns : H\n  }\n  signal PG_ALL (delay=t_pd) = PG1 AND PG2\n  check \"min\" : (PG_ALL.rising - PG1.rising) >= 1.5ns\n  check \"max\" : (PG_ALL.rising - PG1.rising) <= 4.5ns\n}\n"};
 const $=id=>document.getElementById(id);
 const {TCL,AppSessionMachine,ExportKind}=window.__TCL_RUNTIME__;
 const session=new AppSessionMachine();
@@ -61586,7 +62054,8 @@ function verify(trigger){
       message('複数条件はフルエディタで検証してください。','Use the full editor for scenarios, PVT or corners.');
       return;
     }
-    const svg=TCL.renderAnalysis(a,source,{interactive:false,theme:'Modern'}).svg;
+    visibility.sync(a);
+    const svg=TCL.renderAnalysis(a,source,{interactive:false,theme:'Modern',constraints:$('chart-constraints').value,hiddenChecks:visibility.hidden()}).svg;
     const img=new Image();
     img.alt='Timing diagram / タイミング図';
     img.src=URL.createObjectURL(new Blob([svg],{type:'image/svg+xml'}));
@@ -61612,6 +62081,8 @@ function verify(trigger){
   }
 }
 function load(first){
+  $('chart-constraints').value='all';
+  visibility.sync(null,true);
   editor.value=samples[sample.value];
   $('file').textContent=sample.value+'.tpp';
   verify(()=>first?session.send_BOOT_PARSE():session.send_LOAD_TEMPLATE());
@@ -61619,7 +62090,9 @@ function load(first){
 function run(){ verify(()=>session.send_EDIT()); }
 sample.onchange=()=>load(false);
 $('reset').onclick=()=>load(false);
+const visibility=window.__TCL_RUNTIME__.checkVisibility($('constraint-pick'),run);
 $('run').onclick=run;
+$('chart-constraints').onchange=run;
 editor.onkeydown=e=>{
   if((e.metaKey||e.ctrlKey)&&e.key==='Enter'){ e.preventDefault();run(); }
 };
@@ -61648,6 +62121,6 @@ $('review').onclick=()=>{
     message('審査資料を保存できませんでした。','Review export failed.');
   }
 };
-if(new URLSearchParams(location.search).get("sample")==="grid-phase")sample.value="grid-phase";
+const requestedSample=new URLSearchParams(location.search).get("sample");if(Object.hasOwn(samples,requestedSample))sample.value=requestedSample;
 load(true);
 </script><script>if(!location.hash)document.getElementById('play').scrollIntoView();</script></body></html>

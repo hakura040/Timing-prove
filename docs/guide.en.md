@@ -141,3 +141,21 @@ Replace the last line of the four-clock example with the following line. Solid g
 Use `guide=bottom,dashed` for dashed guides below the chart. In the full editor, select the dimension under Grid annotations or Formal waveform editing to adjust placement and guides. Moving a label or bending an arrow preserves timing. Solid extensions at the edges of phase-shifted Grid rows are for drawing only.
 
 In Formal, ↑ typ shows actual rising edge indices of the reference clock. Crowded ticks are skipped. Bus values get automatic colors and a legend when they do not fit.
+
+## 11. Show check intervals between waveforms
+
+[Open the example](https://hakura040.github.io/Timing-prove/?lang=en&sample=check-ranges#play) with **Checks on chart → All pairs**. The guides connect the 2 V crossing on VDD to the rising edge of EN. The required interval is Δt ≥ 10 ns. The actual interval is 45 − 30 = 15 ns.
+
+[min / max delay](https://hakura040.github.io/Timing-prove/?lang=en&sample=check-bounds#play) shows the 1.5 ns and 4.5 ns intervals from the rising edge of PG1 to opposite edges of the PG_ALL timing window. Select **typ only** for one arrow at 3 ns with min 1.5 ns and max 4.5 ns below it. All checks still run.
+
+All intervals are visible by default. Use **Select checks** to hide individual intervals without disabling verification. The diagram shows the model interval (actual), or nominal time (typ) and a distinct worst value when available. Minimum checks use the earliest capture edge of the hatched region and maximum checks the latest, when the interval matches verification.
+
+Change `duration=30ns` to `duration=45ns` and verify. VDD now reaches 2 V at 40 ns, only 5 ns before EN rises. Supply ready fails by 5 ns. Choose **Failed pairs** to isolate it. Saved SVGs include this display.
+
+Supported checks with visible endpoints include event differences, ordering, setup, hold and pulse width. For multiple evaluations the diagram shows the selected representative pair. Positions use nominal times. See **Export → Timing detail** in the full editor for worst-case details.
+
+## 12. Edit waveforms in the full editor
+
+In Grid, select cells to invert or repeat them, or drag the left edge or a whole pulse. In Formal, double-click a fixed-time signal to insert a transition, or enable **Move pulse** to preserve width. Box select several edges to move or align them together. **Snap to edges** targets another signal. Hold Alt to bypass snapping. Choose **Ramp duration** or **Ramp voltage** and drag a green endpoint horizontally or vertically.
+
+The WebMCP tool `draft_datasheet` creates an unapproved chart from cited part rules and pin connections in JSON. Search **Find tools** for **datasheet**. A user-selected assistant reads the PDF. Check citations and operating conditions and replace example waveforms and thresholds before using the results.
