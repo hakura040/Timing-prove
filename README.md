@@ -2,9 +2,9 @@
 
 **[▶ Playground を今すぐ試す](https://hakura040.github.io/Timing-prove/#play)**　·　**[▶ Try Playground in English](https://hakura040.github.io/Timing-prove/english.html#play)**
 
-**40.32 更新**　クロックが High の途中で図が終わる場合、旧版で終端を立ち下がりと誤認して合格と判定することがありました。該当する検査は[最新版で再実行してください](docs/guide.ja.md#クロック終端の検査)。
+**クロック検査の修正**　ジッタが有効化境界に重なる場合や、ジッタ・デューティ比で終端付近のエッジが増減する場合、40.32以前では証明書付きでも誤って合格することがありました。[最新版で再検査してください](docs/guide.ja.md#クロック終端の検査)。
 
-**40.32 update**　Earlier versions could report a false pass when a chart ended during a clock high pulse. [Recheck affected designs](docs/guide.en.md#checking-the-last-clock-edge).
+**Clock verification fix**　Through 40.32, jitter near enable or a variable edge near the chart end could produce a false pass even with a certificate. [Recheck affected models](docs/guide.en.md#checking-the-last-clock-edge).
 
 [電源の起動と遮断を検査](https://hakura040.github.io/Timing-prove/?sample=power-cycle#play) · [Check power-up and shutdown](https://hakura040.github.io/Timing-prove/?lang=en&sample=power-cycle#play)
 

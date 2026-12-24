@@ -35773,6 +35773,8 @@ function solveTimingIr(ir) {
       for (let c = 0, rise = origin; ; c++, rise = Q.add(rise,rate)) {
         if (Q.cmp(rise,end) >= 0) {
           rt.nextRiseMin=Q.smt(Q.sub(rise,jitter));
+          // A rise on the exclusive boundary can move inside the chart.
+          if(!rt.gateClosed && Q.cmp(Q.sub(rise,jitter),end)<0) rt.partialRise=true;
           if(rt.gateClosed && Q.cmp(Q.sub(rise,jitter),limit)<0) rt.uncertainGate=true;
           break;
         }
@@ -35794,7 +35796,12 @@ function solveTimingIr(ir) {
         // A fall beyond the chart end is omitted, never moved to the end.
         const fall = rt.gateClosed && Q.cmp(nominalFall,limit)>0 ? limit : nominalFall;
         if(rt.gateClosed && Q.cmp(Q.add(rise,jitter),limit)>=0) rt.uncertainGate=true;
-        if(Q.cmp(fall,end)>0) rt.omittedFallMin=Q.smt(Q.sub(Q.add(rise,highAt('min')),jitter));
+        if(Q.cmp(fall,end)>0) {
+          const earliest=Q.sub(Q.add(rise,highAt('min')),jitter);
+          rt.omittedFallMin=Q.smt(earliest);
+          // Falls at the end are included, unlike rising edges.
+          if(Q.cmp(earliest,end)<=0) rt.partialFall=true;
+        }
         const rising = bounds(rise);
         risingCount++;
         edgeCount++;
@@ -37997,6 +38004,7 @@ function runSmtDrc(solved) {
     }
   }
 
+  checkClockCoverage(solved,results);
   const diagnostics=[];
   results.forEach((row,i)=>{
     const chk=ir.checks[i];
@@ -38294,10 +38302,86 @@ function uncertainEdges(solved) {
   return {uncertain:invalid,collisions};
 }
 
+// Edge selection precedes SMT. A certificate over a nominal prefix cannot
+// justify a different first edge or an unobserved change of a derived level.
+function checkClockCoverage(solved,results) {
+  const {ir,resolvedTracks}=solved;
+  const clocks=resolvedTracks.filter(t=>t.kind==='clock');
+  const risks=clocks.filter(t=>t.uncertainGate || t.partialRise || t.partialFall);
+  if(!risks.length)return;
+  const gated=new Set(),tails=new Set();
+  for(const t of risks){
+    if(t.uncertainGate){
+      gated.add('track:'+t.id);
+      for(const e of t.resolvedEvents)gated.add(e.sym);
+    }
+    if(t.partialRise || t.partialFall)tails.add('track:'+t.id);
+  }
+  const downstream=seeds=>seeds.size?dependentEvents(solved,seeds):seeds;
+  // A longer prefix on a divider does not move its existing numbered
+  // edges. Propagate missing levels through logic, not through records
+  // explicitly launched from an existing numbered divider edge.
+  const gateImpact=downstream(gated);
+  for(const parent of tails)for(const t of clocks)
+    if(t.sourceClock && parent==='track:'+t.sourceClock)tails.add('track:'+t.id);
+  const tailImpact=tails.size?dependentEvents(solved,tails,false,true,true):tails;
+  const variants=new Map();
+  for(const [i,chk] of ir.checks.entries()){
+    if(results[i].status!=='PROVED')continue;
+    // cycles already checks the exact interval against the next possible edge.
+    const refs=chk.rawExpr?.match(/[~\/]?[A-Za-z_]\w*/g)||[];
+    const hit=set=>refs.some(id=>set.has('track:'+id));
+    const gate=hit(gateImpact);
+    const tail=hit(tailImpact) && refs.some(id=>{
+      if(!tailImpact.has('track:'+id))return false;
+      const clock=clocks.find(t=>t.id===id);
+      if(!clock)return true;
+      if(chk.kind==='cycles' && chk.clock===id)return false;
+      // A terminal omission cannot renumber an explicit, existing edge.
+      if(chk.kind==='event_diff')return false;
+      if(['setup_pair','hold_pair','delay','skew'].includes(chk.kind)){
+        const selectors=[chk.data,chk.clockRef,chk.source,chk.target].filter(ref=>ref===id||ref?.startsWith(id+'.'));
+        if(selectors.length && selectors.every(ref=>ref!==id && !ref.includes('*')))return false;
+      }
+      if(edgeChecks.has(chk.kind) && chk.clockRef?.startsWith(id+'.') && chk.dataRef!==id){
+        if(!chk.clockRef.endsWith('(*)'))return false;
+        return clock.partialRise || clock.sourceClock || chk.clockRef.endsWith('.falling(*)');
+      }
+      return true;
+    });
+    if(!gate && !tail)continue;
+    const reason=gate?'Clock jitter crosses an enable boundary. Move the gate clear of the edge uncertainty.':
+      'Clock uncertainty can add an edge before the chart ends. Extend the final scale region.';
+    results[i]=incomplete(chk,reason,'UNKNOWN');
+    // A single legal assignment suffices to refute a universal check.
+    // Never promote successful point samples to a proof. Avoid changing
+    // shared jitter, divider relationships, or an implicit time horizon.
+    if(clocks.length!==1 || !ir.scale.regions.length)continue;
+    const t=ir.tracks.find(t=>t.id===risks[0].id);
+    if(!t.fixedRate || t.commonJitter || t.sourceClock || t.highWidth)continue;
+    const j=t.jitterNs||0;
+    for(const shift of new Set(gate?[j,-j,0]:[-j,0])){
+      const phase=Q.add(Q.parse(plainDecimal(t.phaseNs||0)),Q.parse(plainDecimal(shift)));
+      const phaseNs=asNumber(phase);
+      if(phaseNs<0 || phaseNs>=t.periodNs || !Q.eq(phase,Q.parse(plainDecimal(phaseNs))))continue;
+      if(!variants.has(shift)){
+        const fixed={...t,phaseNs,jitterNs:0,duty:t.dutyRange?.min??t.duty,dutyRange:undefined};
+        const variant=require('../solver/timing-solver.cjs').solveTimingIr({...ir,tracks:ir.tracks.map(x=>x===t?fixed:x)});
+        variants.set(shift,variant.ok?runSmtDrc(variant).results:[]);
+      }
+      const witness=variants.get(shift)[i];
+      if(witness?.status!=='FAIL')continue;
+      results[i]={...witness,clockWitness:{clock:t.id,shiftNs:shift,duty:t.dutyRange?.min??t.duty},
+        message:reason+' Violation at clock shift '+shift+'ns, duty '+(t.dutyRange?.min??t.duty)*100+'%.'};
+      break;
+    }
+  }
+}
+
 // Gate boundaries and non-driving operands are dependencies even when the
 // SMT timestamp is a constant or is copied from a different input. Use one
 // node per track to avoid linking every pair of input and output edges.
-function dependentEvents(solved,seeds,edgeOnly=false,includeSeeds=true) {
+function dependentEvents(solved,seeds,edgeOnly=false,includeSeeds=true,prefixOnly=false) {
   // An ambiguous X -> H assignment has an uncertain edge index but its
   // assigned level is known. Three-valued logic already models that level.
   // An explicit after/enable reference still requires the actual edge.
@@ -38327,7 +38411,7 @@ function dependentEvents(solved,seeds,edgeOnly=false,includeSeeds=true) {
       if(seeds.has(sym)) invalid.add(inputs);
       link(sym,inputs);
     }
-    if(t.sourceClock) link('track:'+t.sourceClock,inputs);
+    if(t.sourceClock && !prefixOnly) link('track:'+t.sourceClock,inputs);
     if(t.derivedFormula) for(const operand of t.derivedFormula.operands || [t.derivedFormula.a,t.derivedFormula.b])
       if(operand) link('track:'+operand,inputs);
     if(t.gateInputs || t.sourceClock || t.derivedFormula)

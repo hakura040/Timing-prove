@@ -207,3 +207,9 @@ If a chart ended during a clock high pulse and a check used the last falling edg
 For a 50ns clock starting at 0ns with a 50% duty cycle, the third falling edge is at 125ns. If the scale ends at 110ns, a direct reference to CLK.falling(3) returns ERROR. Extend the scale to at least 125ns. The difference from a rising edge at 105ns is 20ns, so a 10ns upper limit fails. Exporting a time range only changes the image and cannot extend the analysis.
 
 Grid free text needs two finite pixel coordinates and a label, for example %20 54 Label. When an annotation blocks a row edit, check the references on the annotation line shown in the diagnostic.
+
+Jitter can change which edge first passes an enable gate. Jitter or duty variation can also bring an extra edge inside the displayed interval. Recheck affected models from 40.32 or earlier, including wildcard and derived signal checks. A concrete violation gives FAIL. Incomplete coverage gives UNKNOWN. A violating example need not be the worst case.
+
+## Right-click a chart
+
+Right-click a waveform, arrow or annotation to edit it. Right-click the chart background to add a waveform or fit the view. Grid offers row and cell actions. In the Playground, right-click the preview to edit the DSL or save the result. Shift + right-click keeps the browser menu.
