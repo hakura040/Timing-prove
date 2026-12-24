@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none';style-src 'self';script-src 'self';img-src 'self' blob:;media-src 'self';base-uri 'none';form-action 'none'">
+<title>Timing-prove | Online timing diagram editor and FPGA power sequencing</title>
+<meta name="description" content="Draw timing diagrams, edit waveforms and check FPGA power sequencing, reset delays, setup and hold times in your browser. Free and open source.">
+<link rel="canonical" href="https://hakura040.github.io/Timing-prove/english.html">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://hakura040.github.io/Timing-prove/english.html">
+<meta property="og:title" content="Timing-prove | FPGA timing diagrams and power sequencing">
+<meta property="og:description" content="Draw timing diagrams, edit waveforms and check FPGA power sequencing, reset delays, setup and hold times in your browser. Free and open source.">
+<meta property="og:image" content="https://hakura040.github.io/Timing-prove/demo/preview.jpg">
+<meta property="og:image:alt" content="Timing-prove FPGA power sequencing demo">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="assets/mark.svg">
+<link rel="stylesheet" href="assets/site.css">
+<script defer src="assets/engine.js"></script>
+<script defer src="assets/site.js"></script>
+<link rel="alternate" hreflang="ja" href="https://hakura040.github.io/Timing-prove/">
+<link rel="alternate" hreflang="en" href="https://hakura040.github.io/Timing-prove/english.html">
+<link rel="alternate" hreflang="x-default" href="https://hakura040.github.io/Timing-prove/">
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "WebApplication", "name": "Timing-prove", "alternateName": "Timing Prove", "url": "https://hakura040.github.io/Timing-prove/english.html", "inLanguage": "en", "applicationCategory": "DesignApplication", "operatingSystem": "Web browser", "isAccessibleForFree": true, "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}}</script>
+</head>
+<body>
+<header><nav class="wrap">
+<a class="logo" href="#top"><img width="34" height="34" src="assets/mark.svg" alt="">Timing-prove</a>
+<a href="#play">Playground</a><a href="#guide" data-en="Guide" data-ja="使い方">Guide</a><a href="learn/en/" data-learn data-en="Tutorials" data-ja="技術解説">Tutorials</a>
+<button id="lang" lang="ja">日本語</button>
+<a class="btn ink" href="download/Timing-prove.html" download><span data-en="Download" data-ja="ダウンロード">Download</span> ↓</a>
+</nav></header>
+<main id="top">
+<div class="wrap hero">
+<div class="intro">
+<div class="kicker"><b></b> Timing Prove · Waveform Editor</div>
+<h1><span data-en="See the signal." data-ja="波形を描いて、">See the signal.</span><br><em data-en="Check the margin." data-ja="余裕を確かめる。">Check the margin.</em></h1>
+<p data-en="Timing-prove is an open-source timing diagram editor. Draw clock and data waveforms, model FPGA power sequencing and check setup and hold times in your browser." data-ja="Timing-prove はブラウザで使えるオープンソースのタイミングチャート作成ツールです。クロックやデータ波形、FPGA の電源シーケンスを描き、セットアップ時間とホールド時間の余裕を検証できます。">Timing-prove is an open-source timing diagram editor. Draw clock and data waveforms, model FPGA power sequencing and check setup and hold times in your browser.</p>
+<div class="row"><a class="btn blue" href="#play"><span data-en="Try the playground" data-ja="今すぐ試す">Try the playground</span> ↓</a><a class="btn" href="#demo"><span data-en="Watch demo · 57 s" data-ja="デモを見る · 57秒">Watch demo · 57 s</span></a><a class="btn" href="download/Timing-prove.html"><span data-en="Full editor" data-ja="フルエディタ">Full editor</span> ↗</a></div>
+<small data-en="No installation · No sign-in · Local computation" data-ja="インストール不要　ログイン不要　ブラウザ内で計算">No installation · No sign-in · Local computation</small>
+</div>
+<div class="scope">
+<div class="scopehead"><strong data-en="Setup time" data-ja="セットアップ時間">Setup time</strong><output id="live" aria-live="polite">—</output></div>
+<svg viewBox="0 0 530 214" role="img" aria-label="CLK / DATA">
+<defs><pattern id="grid" width="52" height="32" patternUnits="userSpaceOnUse" x="84" y="32"><path d="M52 0H0V32" fill="none" stroke="#37415e"/></pattern></defs>
+<rect x="84" y="31" width="417" height="159" fill="url(#grid)"/>
+<g fill="#b8c2df" font-size="13" text-anchor="middle"><text x="84" y="20">0</text><text x="188" y="20">10</text><text x="292" y="20">20</text><text x="396" y="20">30</text><text x="494" y="20">40 ns</text></g>
+<rect id="band" x="240" y="36" width="104" height="151" fill="#7186ff" opacity=".14"/>
+<path d="M344 29V190" stroke="#9bb6ff" stroke-dasharray="4 4"/>
+<path id="cursor" d="M240 29V190" stroke="#6af0c7" stroke-dasharray="4 4"/>
+<g font-size="15" font-weight="bold"><text x="10" y="69" fill="#acb4ff">CLK</text><text x="10" y="161" fill="#66efc4">DATA</text></g>
+<g fill="none" stroke-width="3.5" stroke-linejoin="round"><path d="M84 84H344V46H448V84H500" stroke="#a0acff"/><path id="wave" d="M84 175H240V137H500" stroke="#54e5bb"/></g>
+<path id="dimension" stroke="white" stroke-width="1.5" fill="none"/>
+<text id="interval" y="124" text-anchor="middle" font-size="15" fill="white"></text>
+<text x="344" y="209" fill="#bcbfff" text-anchor="middle" font-size="14">25 ns</text>
+</svg>
+<div class="control"><label for="edge" data-en="DATA rising edge" data-ja="DATA の立上り">DATA rising edge</label><output id="ns" for="edge"></output></div>
+<input id="edge" type="range" min="5" max="24" value="15" step="1">
+<div class="control"><span data-en="Minimum setup  5 ns" data-ja="必要な時間　5 ns">Minimum setup  5 ns</span><span><span data-en="Margin" data-ja="余裕">Margin</span>　<output id="margin"></output></span></div>
+</div>
+</div>
+<section id="play"><div class="wrap">
+<div class="kicker">01　/　PLAYGROUND</div>
+<h2 data-en="Edit a timing chart" data-ja="波形を編集して検証">Edit a timing chart</h2>
+<p><a href="download/Timing-prove.html" target="_blank" rel="noopener" data-en="Open the waveform editor in a new tab ↗" data-ja="波形エディタを別タブで開く ↗">Open the waveform editor in a new tab ↗</a> <span data-en="Add clocks, power ramps and pulses, then draw arrows or measure intervals. The example below stays here." data-ja="クロック・電源ランプ・パルスの追加、矢印・寸法の作図ができます。下の原稿は引き継ぎません。">Add clocks, power ramps and pulses, then draw arrows or measure intervals. The example below stays here.</span></p>
+<p data-en="Try changing 15ns to 21ns under DATA, then run the check. The example below is independent of the slider." data-ja="DATA の 15ns を 21ns に変えて検証してみましょう。上のスライダーとは独立して操作できます。">Try changing 15ns to 21ns under DATA, then run the check. The example below is independent of the slider.</p>
+<div class="row tools">
+<label for="sample" data-en="Example" data-ja="サンプル">Example</label><select id="sample"><option value="check-ranges" data-en="Check intervals" data-ja="制約区間の表示">Check intervals</option><option value="wavedrom-setup" data-en="WaveDrom setup check" data-ja="WaveDrom のセットアップ検査">WaveDrom setup check</option><option value="check-bounds" data-en="min / max delay" data-ja="最小・最大遅延と網掛け">min / max delay</option><option value="grid-phase" data-en="Grid · Clock phase" data-ja="Grid · クロック位相">Grid · Clock phase</option><option value="setup" selected>Setup</option><option value="i2c">I²C</option><option value="adc">SAR ADC</option><option value="pmic-reset">PMIC / Reset</option><option value="power-cycle" data-en="Power ON / OFF monotonicity" data-ja="電源ON・OFFの単調性">Power ON / OFF monotonicity</option><option value="power-enable">Power enable</option><option value="hold">Hold</option><option value="voltage">Rail voltage</option><option value="01-start">FPGA startup</option></select>
+<label for="chart-constraints" data-en="Checks on chart" data-ja="図中の制約">Checks on chart</label><select id="chart-constraints"><option value="" data-en="Hide constraints" data-ja="非表示">Hide constraints</option><option value="all" data-en="All pairs" data-ja="すべての区間">All pairs</option><option value="typ" data-en="typ only" data-ja="typのみ">typ only</option><option value="fail" data-en="Failed pairs" data-ja="違反区間のみ">Failed pairs</option></select>
+<button id="constraint-pick" aria-haspopup="dialog" data-en="Select checks" data-ja="個別設定">Select checks</button><button id="reset" data-en="Reset" data-ja="初期化">Reset</button>
+<button id="run" class="btn blue"><span>▶</span> <span data-en="Verify" data-ja="検証する">Verify</span></button>
+</div>
+<div class="work">
+<div class="source">
+<div class="bar"><strong id="file">setup.tpp</strong><button id="save" data-en="Save .tpp ↓" data-ja=".tpp 保存 ↓">Save .tpp ↓</button></div>
+<textarea spellcheck="false" id="editor" aria-label="Timing-prove DSL" maxlength="24000" autocomplete="off"></textarea>
+</div>
+<div class="panel"><div class="bar"><strong data-en="Timing diagram" data-ja="タイミング図">Timing diagram</strong><button id="review" disabled data-en="Review ↓" data-ja="審査資料 ↓">Review ↓</button><button id="svg" disabled data-en="Save SVG ↓" data-ja="SVG 保存 ↓">Save SVG ↓</button></div>
+<div id="plot"></div><div id="result" aria-live="polite"></div>
+</div></div>
+<p class="note" data-en="Ctrl / ⌘ + Enter to verify. Only base checks run here. Use the full editor for corner analysis. SVG includes your source text." data-ja="Ctrl / ⌘ + Enter でも検証できます。ここでは基本条件のみを検査します。コーナー解析にはフルエディタを使ってください。SVG には原稿が含まれます。">Ctrl / ⌘ + Enter to verify. Only base checks run here. Use the full editor for corner analysis. SVG includes your source text.</p>
+</div></section>
+<section class="wrap" id="demo">
+<div class="kicker">FPGA　/　DEMO</div>
+<h2 data-en="Fix two timing violations with one drag" data-ja="ドラッグで2つのタイミング違反を修正">Fix two timing violations with one drag</h2>
+<p data-en="TI TPS65400 + TPS3808G33 + AMD Artix-7 XC7A35T. Watch START move from 10 ms to 14 ms. Illustrative timing only. Japanese captions." data-ja="TI TPS65400、TPS3808G33、AMD Artix-7 XC7A35T の設計例です。START を 10 ms から 14 ms に動かし、設定完了とリセット解除の余裕を確認します。時刻は説明用の仮定です。">TI TPS65400 + TPS3808G33 + AMD Artix-7 XC7A35T. Watch START move from 10 ms to 14 ms. Illustrative timing only. Japanese captions.</p>
+<video poster="demo/preview.jpg" controls playsinline preload="none" width="1920" height="1080" aria-label="FPGA startup demo / FPGA 起動デモ" src="demo/fpga.mp4"></video>
+<div class="row links"><a class="btn" href="demo/fpga.mp4" download>MP4 ↓</a>
+<a class="btn" href="demo/01-start.tpp" download data-en="Before · .tpp ↓" data-ja="修正前 · .tpp ↓">Before · .tpp ↓</a>
+<a class="btn" href="demo/02-fixed.tpp" download data-en="After · .tpp ↓" data-ja="修正後 · .tpp ↓">After · .tpp ↓</a></div>
+</section>
+<section class="wrap" id="guide">
+<div class="row"><a class="btn blue" data-learn href="learn/en/" data-en="Explore all 10 tutorials →" data-ja="技術解説を読む（全10本）→">Explore all 10 tutorials →</a></div>
+<div class="row links"><a class="btn" href="docs/guide.ja.md">日本語ガイド</a><a class="btn" href="docs/guide.en.md">English guide</a></div>
+<div class="kicker">02　/　GUIDE</div><h2 data-en="From waveform to evidence" data-ja="波形の読み方と検証の手順">From waveform to evidence</h2>
+<div class="steps">
+<article><b>01</b><h3 data-en="Choose a starting point" data-ja="サンプルを選ぶ">Choose a starting point</h3><p data-en="Start with Setup. CLK rises at 25 ns and DATA rises at 15 ns. Subtract to get 10 ns between edges." data-ja="Setup では CLK が 25 ns、DATA が 15 ns に立ち上がります。差は 10 ns です。">Start with Setup. CLK rises at 25 ns and DATA rises at 15 ns. Subtract to get 10 ns between edges.</p></article>
+<article><b>02</b><h3 data-en="Find the boundary" data-ja="境界を調べる">Find the boundary</h3><p data-en="The rule requires at least 5 ns. At 20 ns the margin is zero and the rule holds. At 21 ns it fails by 1 ns." data-ja="条件は 5 ns 以上。DATA が 20 ns なら余裕 0 ns で合格し、21 ns なら 1 ns 不足します。">The rule requires at least 5 ns. At 20 ns the margin is zero and the rule holds. At 21 ns it fails by 1 ns.</p></article>
+<article><b>03</b><h3 data-en="Keep your work" data-ja="手元に保存する">Keep your work</h3><p data-en="Save a .tpp file, then open it in the full editor. Use SVG for documents after reviewing the embedded source." data-ja="原稿を .tpp で保存し、フルエディタで開きます。資料用の SVG は埋め込み原稿を確認してから共有します。">Save a .tpp file, then open it in the full editor. Use SVG for documents after reviewing the embedded source.</p></article>
+</div>
+<details open><summary data-en="What do the results mean?" data-ja="判定の意味">What do the results mean?</summary>
+<p><b>PROVED</b>　<span data-en="The specified condition holds within the verified model and assumptions." data-ja="検証対象のモデルと前提の範囲で、指定条件が成立します。">The specified condition holds within the verified model and assumptions.</span></p>
+<p><b>FAIL</b>　<span data-en="A violation was found. Inspect the edge times and counterexample in the full editor." data-ja="違反があります。フルエディタで対象エッジと反例を確認してください。">A violation was found. Inspect the edge times and counterexample in the full editor.</span></p>
+<p><b>UNKNOWN</b>　<span data-en="Inconclusive. Inspect the cause and refine the model before relying on it." data-ja="判定できていません。原因を確認し、前提や範囲を見直してください。">Inconclusive. Inspect the cause and refine the model before relying on it.</span></p></details>
+<details><summary data-en="Power sequencing and delays" data-ja="電源シーケンスと遅延の指定">Power sequencing and delays</summary><p data-en="Choose PMIC / Reset. The rail ramps up over 2–4 ms. PGOOD follows the 3 V threshold crossing. Change the reset hold requirement from 10ms to 11ms and check the shortest case." data-ja="PMIC / Reset を選びます。2〜4 ms で立ち上がる電源が 3 V を超えた後に PGOOD が変化します。リセット保持の下限を 10ms から 11ms に変更し、最短の場合を確認してください。">Choose PMIC / Reset. The rail ramps up over 2–4 ms. PGOOD follows the 3 V threshold crossing. Change the reset hold requirement from 10ms to 11ms and check the shortest case.</p></details>
+<details><summary data-en="Composite triggers and tolerance" data-ja="複合トリガと公差">Composite triggers and tolerance</summary><p data-en="Select Power enable. The 0.5 ms trim has ±10% tolerance. With all, EN waits for both signals. Change all to any and verify again. EN can now rise at 1.45 ms, before the rail reaches 2.7 V." data-ja="Power enable の遅延は 0.5 ms ±10% です。all では両方の信号を待ちます。any に書き換えて検証すると、電源が 2.7 V に達する前の 1.45 ms に EN が立ち上がる違反が見つかります。">Select Power enable. The 0.5 ms trim has ±10% tolerance. With all, EN waits for both signals. Change all to any and verify again. EN can now rise at 1.45 ms, before the rail reaches 2.7 V.</p></details>
+<details><summary data-en="Explore a circuit without a board file" data-ja="基板ファイルなしで回路レビューを試す">Explore a circuit without a board file</summary>
+<p data-en="Open the full editor and choose Export → Circuit review → Startup and recovery. The startup check fails in the model. Hardware remains UNKNOWN. See section 6 of the guide for KiCad paths, design search and receiver waveforms." data-ja="フルエディタで「出力 → 回路レビュー → 起動と復帰」を選びます。モデルの起動順序は FAIL、実機は UNKNOWN です。系統図・同時逆算・受信波形はガイドの第6節で紹介しています。">Open the full editor and choose Export → Circuit review → Startup and recovery. The startup check fails in the model. Hardware remains UNKNOWN. See section 6 of the guide for KiCad paths, design search and receiver waveforms.</p>
+<a class="btn" href="download/Timing-prove.html" data-en="Open the full editor" data-ja="フルエディタを開く">Open the full editor</a></details>
+<details><summary data-en="Offline use and command line" data-ja="オフライン利用とコマンドライン">Offline use and command line</summary><p data-en="Download the standalone HTML and open it locally. For the CLI, save the launcher in the same folder and use Node.js 18 or later." data-ja="単体 HTML をダウンロードし、ブラウザで開きます。CLI は起動ファイルも同じフォルダに保存し、Node.js 18 以降で実行してください。">Download the standalone HTML and open it locally. For the CLI, save the launcher in the same folder and use Node.js 18 or later.</p><code>node timing-prove.cjs check setup.tpp --summary</code></details>
+<div class="row links"><a href="download/Timing-prove.html" download class="btn blue">Timing-prove.html ↓</a><a href="download/timing-prove.cjs" download class="btn">CLI ↓</a><a href="examples/setup.tpp" download class="btn">setup.tpp ↓</a></div>
+</section>
+<section class="wrap" id="examples">
+<h2 data-en="Timing diagram examples" data-ja="タイミングチャートの作成例">Timing diagram examples</h2>
+<p data-en="Open a worked example, change one timing value and check how the margin changes." data-ja="解説のサンプルを開き、時刻を一つ変えて余裕がどう変わるか試せます。">Open a worked example, change one timing value and check how the margin changes.</p>
+<div class="row links">
+<a class="btn" href="learn/en/timing-diagram.html" data-topic="timing-diagram" data-en="Draw a timing diagram" data-ja="タイミングチャートの描き方">Draw a timing diagram</a>
+<a class="btn" href="learn/en/fpga-power-sequencing.html" data-topic="fpga-power-sequencing" data-en="FPGA power sequencing" data-ja="FPGA 電源シーケンス図">FPGA power sequencing</a>
+<a class="btn" href="learn/en/pmic-reset.html" data-topic="pmic-reset" data-en="PMIC reset timing" data-ja="PMIC とリセット解除">PMIC reset timing</a>
+<a class="btn" href="learn/en/hold-time.html" data-topic="hold-time" data-en="Check hold time" data-ja="ホールド時間の検証">Check hold time</a>
+<a class="btn" href="learn/en/sar-adc-spi.html" data-topic="sar-adc-spi" data-en="SPI read timing" data-ja="SPI 読み出しタイミング">SPI read timing</a>
+</div>
+<p><a href="english.html" hreflang="en">Timing-prove in English</a> · <a href="./" hreflang="ja">日本語版</a> · <a href="https://github.com/hakura040/Timing-prove">GitHub</a></p>
+</section>
+</main>
+<footer><div class="wrap row"><strong>Timing-prove</strong><span data-en="Verification is limited to your model. Validate the hardware separately." data-ja="検証範囲はモデル内に限られます。実機での確認も行ってください。">Verification is limited to your model. Validate the hardware separately.</span><a href="https://github.com/hakura040/Timing-prove">GitHub</a><a href="LICENSE">MIT</a><a href="THIRD-PARTY-NOTICES.txt">Stateprove</a></div></footer>
+</body></html>

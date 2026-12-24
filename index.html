@@ -19,6 +19,10 @@
 <link rel="stylesheet" href="assets/site.css">
 <script defer src="assets/engine.js"></script>
 <script defer src="assets/site.js"></script>
+<link rel="alternate" hreflang="ja" href="https://hakura040.github.io/Timing-prove/">
+<link rel="alternate" hreflang="en" href="https://hakura040.github.io/Timing-prove/english.html">
+<link rel="alternate" hreflang="x-default" href="https://hakura040.github.io/Timing-prove/">
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "WebApplication", "name": "Timing-prove", "alternateName": "Timing Prove", "url": "https://hakura040.github.io/Timing-prove/", "inLanguage": "ja", "applicationCategory": "DesignApplication", "operatingSystem": "Web browser", "isAccessibleForFree": true, "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}}</script>
 </head>
 <body>
 <header><nav class="wrap">
@@ -30,9 +34,9 @@
 <main id="top">
 <div class="wrap hero">
 <div class="intro">
-<div class="kicker"><b></b> TIMING VERIFICATION</div>
+<div class="kicker"><b></b> Timing Prove · Waveform Editor</div>
 <h1><span data-en="See the signal.">波形を描いて、</span><br><em data-en="Check the margin.">余裕を確かめる。</em></h1>
-<p data-en="Draw digital and power signals. Check timing constraints and inspect the worst margin, right in your browser.">デジタル信号や電源シーケンスを描き、タイミング制約と最悪条件の余裕をブラウザで検証できます。</p>
+<p data-en="Timing-prove is an open-source timing diagram editor. Draw clock and data waveforms, model FPGA power sequencing and check setup and hold times in your browser.">Timing-prove はブラウザで使えるオープンソースのタイミングチャート作成ツールです。クロックやデータ波形、FPGA の電源シーケンスを描き、セットアップ時間とホールド時間の余裕を検証できます。</p>
 <div class="row"><a class="btn blue" href="#play"><span data-en="Try the playground">今すぐ試す</span> ↓</a><a class="btn" href="#demo"><span data-en="Watch demo · 57 s">デモを見る · 57秒</span></a><a class="btn" href="download/Timing-prove.html"><span data-en="Full editor">フルエディタ</span> ↗</a></div>
 <small data-en="No installation · No sign-in · Local computation">インストール不要　ログイン不要　ブラウザ内で計算</small>
 </div>
@@ -106,6 +110,18 @@
 <a class="btn" href="download/Timing-prove.html" data-en="Open the full editor">フルエディタを開く</a></details>
 <details><summary data-en="Offline use and command line">オフライン利用とコマンドライン</summary><p data-en="Download the standalone HTML and open it locally. For the CLI, save the launcher in the same folder and use Node.js 18 or later.">単体 HTML をダウンロードし、ブラウザで開きます。CLI は起動ファイルも同じフォルダに保存し、Node.js 18 以降で実行してください。</p><code>node timing-prove.cjs check setup.tpp --summary</code></details>
 <div class="row links"><a href="download/Timing-prove.html" download class="btn blue">Timing-prove.html ↓</a><a href="download/timing-prove.cjs" download class="btn">CLI ↓</a><a href="examples/setup.tpp" download class="btn">setup.tpp ↓</a></div>
+</section>
+<section class="wrap" id="examples">
+<h2 data-en="Timing diagram examples">タイミングチャートの作成例</h2>
+<p data-en="Open a worked example, change one timing value and check how the margin changes.">解説のサンプルを開き、時刻を一つ変えて余裕がどう変わるか試せます。</p>
+<div class="row links">
+<a class="btn" href="learn/ja/timing-diagram.html" data-topic="timing-diagram" data-en="Draw a timing diagram">タイミングチャートの描き方</a>
+<a class="btn" href="learn/ja/fpga-power-sequencing.html" data-topic="fpga-power-sequencing" data-en="FPGA power sequencing">FPGA 電源シーケンス図</a>
+<a class="btn" href="learn/ja/pmic-reset.html" data-topic="pmic-reset" data-en="PMIC reset timing">PMIC とリセット解除</a>
+<a class="btn" href="learn/ja/hold-time.html" data-topic="hold-time" data-en="Check hold time">ホールド時間の検証</a>
+<a class="btn" href="learn/ja/sar-adc-spi.html" data-topic="sar-adc-spi" data-en="SPI read timing">SPI 読み出しタイミング</a>
+</div>
+<p><a href="english.html" hreflang="en">Timing-prove in English</a> · <a href="./" hreflang="ja">日本語版</a> · <a href="https://github.com/hakura040/Timing-prove">GitHub</a></p>
 </section>
 </main>
 <footer><div class="wrap row"><strong>Timing-prove</strong><span data-en="Verification is limited to your model. Validate the hardware separately.">検証範囲はモデル内に限られます。実機での確認も行ってください。</span><a href="https://github.com/hakura040/Timing-prove">GitHub</a><a href="LICENSE">MIT</a><a href="THIRD-PARTY-NOTICES.txt">Stateprove</a></div></footer>

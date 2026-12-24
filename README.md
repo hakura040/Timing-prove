@@ -1,6 +1,6 @@
 # Timing-prove — FPGA timing diagrams and power sequencing
 
-**[▶ Playground を今すぐ試す](https://hakura040.github.io/Timing-prove/#play)**　·　**[▶ Try Playground in English](https://hakura040.github.io/Timing-prove/?lang=en#play)**
+**[▶ Playground を今すぐ試す](https://hakura040.github.io/Timing-prove/#play)**　·　**[▶ Try Playground in English](https://hakura040.github.io/Timing-prove/english.html#play)**
 
 **40.32 更新**　クロックが High の途中で図が終わる場合、旧版で終端を立ち下がりと誤認して合格と判定することがありました。該当する検査は[最新版で再実行してください](docs/guide.ja.md#クロック終端の検査)。
 
@@ -54,7 +54,7 @@ In a supported browser, enable WebMCP in the full editor. Ask a compatible AI as
 
 | やりたいこと / Task | リンク / Open |
 |---|---|
-| 波形を編集して違反を再現 / Reproduce a timing violation | [日本語](https://hakura040.github.io/Timing-prove/#play) · [English](https://hakura040.github.io/Timing-prove/?lang=en#play) · 8 examples |
+| 波形を編集して違反を再現 / Reproduce a timing violation | [日本語](https://hakura040.github.io/Timing-prove/#play) · [English](https://hakura040.github.io/Timing-prove/english.html#play) · 8 examples |
 | KiCad 系統図、起動順序、同時逆算、受信波形 / KiCad paths, startup, design search and receiver waveforms | [Full editor](https://hakura040.github.io/Timing-prove/download/Timing-prove.html) → 出力 / Export → 回路レビュー / Circuit review |
 | 回路の判定を読む / Understand circuit results | [日本語 §6](docs/guide.ja.md#circuits) · [English §6](docs/guide.en.md#circuits) |
 | 検査を自動化 / Automate checks | [CLI](#cli) · Node.js 18+ |
