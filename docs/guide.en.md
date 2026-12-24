@@ -156,7 +156,7 @@ Supported checks with visible endpoints include event differences, ordering, set
 
 ## 12. Edit waveforms in the full editor
 
-In Grid, select cells to invert or repeat them, or drag the left edge or a whole pulse. In Formal, double-click a fixed-time signal to insert a transition, or enable **Move pulse** to preserve width. Box select several edges to move or align them together. **Snap to edges** targets another signal. Hold Alt to bypass snapping. Choose **Ramp duration** or **Ramp voltage** and drag a green endpoint horizontally or vertically.
+In Grid, select cells to invert or repeat them, or drag the left edge or a whole pulse. In Formal, double-click a fixed-time signal to insert a transition, or enable **Move pulse** to preserve width. Box select several edges to move or align them together. **Snap to edges** targets another signal. Hold Alt to bypass snapping. Hover over a rail or tap it to show a green point at the end of each linear ramp. Drag it sideways for time, or up and down for voltage.
 
 The WebMCP tool `draft_datasheet` creates an unapproved chart from cited part rules and pin connections in JSON. Search **Find tools** for **datasheet**. A user-selected assistant reads the PDF. Check citations and operating conditions and replace example waveforms and thresholds before using the results.
 
@@ -192,11 +192,11 @@ Use `transition=1..2` for a two-stage rise including the join. Omitting the sele
 
 ## Export a time range
 
-1. Open your file in the [full editor](https://hakura040.github.io/Timing-prove/download/Timing-prove.html) and choose Export → Export time range. On a phone, open ••• first.
-2. Enter start and end times with units. Try 0ms to 4ms for startup in the [power cycle example](../examples/power-cycle.tpp). You can also drag the sliders or select a region or phase.
-3. Review the preview and choose PNG ×2 or SVG. You can save up to 16 named ranges in your browser. Reusing a name replaces its range.
+1. Open your file in the [full editor](https://hakura040.github.io/Timing-prove/download/Timing-prove.html) and pick an interval from **Time range** above the chart. Choose **Set times…** to enter your own.
+2. Enter start and end times with units. Try 0ms to 4ms for startup in the [power cycle example](../examples/power-cycle.tpp). You can also drag the sliders. The chart changes at once. Checks always cover the full span, and violations outside the range are counted.
+3. Choose SVG or PNG under Export to save the range on screen. **Save to DSL** keeps it in your file as a `view` line. Under ★ you can save up to 16 named ranges in your browser. Reusing a name replaces its range.
 
-Both Formal and Grid support this feature. The image uses continuous time across collapsed intervals and includes arrows and dimensions with both endpoints in view. Your source and verification settings stay unchanged. Partial images omit the full-chart verdict and embedded source, so keep the .tpp file for editing.
+Both Formal and Grid support this feature. Scenario files do not. The image uses continuous time across collapsed intervals and includes arrows and dimensions with both endpoints in view. Your source and verification settings stay unchanged. Partial images omit the full-chart verdict and embedded source, so keep the .tpp file for editing.
 
 TimingDesigner imports respect the specified end time. When it is absent, the editor infers the end from available timing data. The warning area lists events outside the visible range.
 
