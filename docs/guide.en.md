@@ -199,3 +199,11 @@ Use `transition=1..2` for a two-stage rise including the join. Omitting the sele
 Both Formal and Grid support this feature. The image uses continuous time across collapsed intervals and includes arrows and dimensions with both endpoints in view. Your source and verification settings stay unchanged. Partial images omit the full-chart verdict and embedded source, so keep the .tpp file for editing.
 
 TimingDesigner imports respect the specified end time. When it is absent, the editor infers the end from available timing data. The warning area lists events outside the visible range.
+
+## Checking the last clock edge
+
+If a chart ended during a clock high pulse and a check used the last falling edge or a signal derived from it, reopen the original source in version 40.32 or later and rerun the check. Regenerate affected waveform files.
+
+For a 50ns clock starting at 0ns with a 50% duty cycle, the third falling edge is at 125ns. If the scale ends at 110ns, a direct reference to CLK.falling(3) returns ERROR. Extend the scale to at least 125ns. The difference from a rising edge at 105ns is 20ns, so a 10ns upper limit fails. Exporting a time range only changes the image and cannot extend the analysis.
+
+Grid free text needs two finite pixel coordinates and a label, for example %20 54 Label. When an annotation blocks a row edit, check the references on the annotation line shown in the diagnostic.

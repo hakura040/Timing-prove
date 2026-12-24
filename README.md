@@ -2,6 +2,10 @@
 
 **[▶ Playground を今すぐ試す](https://hakura040.github.io/Timing-prove/#play)**　·　**[▶ Try Playground in English](https://hakura040.github.io/Timing-prove/?lang=en#play)**
 
+**40.32 更新**　クロックが High の途中で図が終わる場合、旧版で終端を立ち下がりと誤認して合格と判定することがありました。該当する検査は[最新版で再実行してください](docs/guide.ja.md#クロック終端の検査)。
+
+**40.32 update**　Earlier versions could report a false pass when a chart ended during a clock high pulse. [Recheck affected designs](docs/guide.en.md#checking-the-last-clock-edge).
+
 [電源の起動と遮断を検査](https://hakura040.github.io/Timing-prove/?sample=power-cycle#play) · [Check power-up and shutdown](https://hakura040.github.io/Timing-prove/?lang=en&sample=power-cycle#play)
 
 [WaveDrom 変換後の検査を試す](https://hakura040.github.io/Timing-prove/?sample=wavedrom-setup#play) · [Try a converted WaveDrom check](https://hakura040.github.io/Timing-prove/?lang=en&sample=wavedrom-setup#play)
