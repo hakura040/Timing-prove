@@ -26990,6 +26990,7 @@ module.exports={install,examples,features};
   },
   "src/api/review-html.cjs": function(require, module, exports) {
 'use strict';
+const {proofStatus}=require('../io/verification-summary.cjs');
 
 const esc=value=>String(value??'').replaceAll('&','&amp;').replaceAll('<','&lt;')
   .replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'",'&#39;');
@@ -27003,9 +27004,12 @@ function collectEvidence(source,base,TCL,cornerSources,corners){
   const {ir}=base,rows=[],gaps=[],conditions=[],warnings=[];
   const limits=new Map();
   function collect(scope,checks,message,definitions) {
+    const pending=new Set(definitions.keys());
+    if(checks?.some(row=>!pending.delete(row.name)) || pending.size || definitions.size!==checks?.length)
+      gaps.push([scope,'Missing, duplicate or unexpected check result']);
     if(!checks?.length) gaps.push([scope,message||'No checks']);
     for(const r of checks||[]) {
-      const status=r.status==='PROVED' && !r.certVerified?'UNKNOWN':r.status;
+      const status=r.status==='PROVED' && r.certVerified!==true?'UNKNOWN':r.status;
       const row={...r,scope,status};
       rows.push(row);
       const check=definitions?.get(r.name);
@@ -27017,7 +27021,10 @@ function collectEvidence(source,base,TCL,cornerSources,corners){
   function analyzeScope(scope,a,inputs) {
     if(inputs) conditions.push([scope,Object.entries(inputs).map(([k,v])=>k+'='+v).join(', ')]);
     if(!a.ok) return gaps.push([scope,a.diagnostics?.[0]?.meaning||'Analysis failed']);
+    if(a.ir.checks.length!==ir.checks.length || a.ir.checks.some((c,i)=>c.name!==ir.checks[i].name))
+      gaps.push([scope,'Condition check targets differ from chart']);
     const definitions=new Map(a.ir.checks.map(c=>[c.name,c]));
+    if(definitions.size!==a.ir.checks.length) gaps.push([scope,'Ambiguous check name']);
     collect(scope,a.drc.results,null,definitions);
     if(a.ir.sweep) {
       const {clock,minFs,stepFs}=a.ir.sweep;
@@ -27026,7 +27033,9 @@ function collectEvidence(source,base,TCL,cornerSources,corners){
       if(points.length!==expected) gaps.push([scope,'Incomplete sweep']);
       points.forEach((p,i)=>{
         const label=scope+' · '+clock+' · '+(minFs+i*stepFs)+' fs';
-        const checks=p.checks.map((check,index)=>{
+        if(p.periodNs!==(minFs+i*stepFs)/1e6 || p.status!==proofStatus(p.checks||[],a.ir.checks))
+          gaps.push([label,'Unexpected sweep period or verdict']);
+        const checks=(p.checks||[]).map((check,index)=>{
           const basis=a.drc.results[index];
           if(basis?.name!==check.name) return check;
           const {expr,line,specText,datasheet}=basis;
@@ -27040,14 +27049,18 @@ function collectEvidence(source,base,TCL,cornerSources,corners){
   analyzeScope('Chart',base);
   const sampled=new Set();
   if(ir.params.length) for(const p of cornerSources(source,ir)) {
+    if(sampled.has(p.name)) gaps.push([p.name,'Duplicate condition']);
     sampled.add(p.name);
     if(corners) analyzeScope(p.name,TCL.analyze(p.source),p.inputs);
     else gaps.push([p.name,'Not evaluated (base only)']);
   }
+  if(ir.params.length) for(const name of ['Min','Typ','Max',...ir.corners.map(c=>c.name)])
+    if(!sampled.has(name)) gaps.push([name,'Missing condition']);
   for(const p of ir.pvt?.points||[]) if(!sampled.has(p.name))
     gaps.push([p.name,p.reason||'Outside 128-point budget']);
   const failures=rows.filter(r=>r.status==='FAIL');
-  const status=failures.length?'FAIL':gaps.length?'INCOMPLETE':'PROVED';
+  const verdict=proofStatus(rows,null,gaps.length>0);
+  const status=verdict==='UNKNOWN'?'INCOMPLETE':verdict;
   return {rows,conditions,warnings,gaps,failures,status,limits};
 }
 
@@ -27176,7 +27189,7 @@ ${overview}${jobs.map((job,i)=>(plan?'<h2 id="scenario-'+i+'">'+esc(job.name)+' 
   return {ok:true,status,violations:failures.length,gaps:gaps.length,decision,theme,corners,
     evaluatedCorners:conditions.length,checkResults:rows.length,coverageGaps:gaps,...(plan?{scenarios}:{}),html};
 }
-module.exports={reviewHtml,scenarioCheck,acSpec};
+module.exports={collectEvidence,reviewHtml,scenarioCheck,acSpec};
 
   },
   "src/io/review-html-ui.cjs": function(require, module, exports) {
@@ -28510,24 +28523,43 @@ module.exports={installSheet};
   "src/io/verification-summary.cjs": function(require, module, exports) {
 'use strict';
 
-// Shared with check --summary. A successful parse alone never proves a chart.
-function checkStatus(rows) {
-  if (!rows?.length) return 'NO_CHECKS';
-  if (rows.some(r => r.status === 'FAIL' || r.status === 'ERROR')) return 'DRC_FAIL';
-  return rows.every(r => r.status === 'PROVED') ? 'PROVED' : 'UNKNOWN';
+const {ProofCoverageMachine}=require('../generated/proof_coverage/ProofCoverageMachine.cjs');
+
+// Compare identities against the requested order, never against a count
+// derived from the returned rows. A gap cannot mask a known violation.
+function proofStatus(rows,expected,gap=false) {
+  const coverage=new ProofCoverageMachine();
+  if(!coverage.start().ok) throw Error('Coverage initialization failed');
+  if(gap || (expected && rows.length!==expected.length)) {
+    if(!coverage.send_GAP().ok) throw Error('Coverage gap rejected');
+  }
+  for(const [i,row] of rows.entries()) {
+    const identified=!expected || (expected[i]!=null && expected[i].name===row?.name);
+    const step=row?.status==='FAIL'?coverage.send_FAIL():
+      identified && row?.status==='PROVED' && row.certVerified===true?coverage.send_PASS():coverage.send_GAP();
+    if(!step.ok) throw Error('Coverage result rejected');
+  }
+  if(!coverage.send_FINISH().ok) throw Error('Coverage finalization failed');
+  return coverage.state==='Rejected'?'FAIL':coverage.v.allowed?'PROVED':'UNKNOWN';
+}
+
+function checkStatus(rows,expected) {
+  if (!rows?.length) return expected?.length?'UNKNOWN':'NO_CHECKS';
+  const verdict=proofStatus(rows,expected);
+  return verdict==='FAIL' || rows.some(r=>r.status==='ERROR')?'DRC_FAIL':verdict;
 }
 
 function verificationSummary(result,revision) {
   const header={schema:'timing-verification/1',revision};
   if (typeof result==='string') return {...header,status:result};
   const drc=result.ok?result.drc:null;
-  const status=result.ok?checkStatus(drc?.results):result.stage==='parse'?'SYNTAX_ERROR':
+  const status=result.ok?checkStatus(drc?.results,result.ir?.checks):result.stage==='parse'?'SYNTAX_ERROR':
     result.diagnostics?.[0]?.code==='SOLVER_UVLO_UNKNOWN'?'UNKNOWN':'SOLVER_ERROR';
   const counts={PROVED:0,FAIL:0,UNKNOWN:0,ERROR:0};
   let worstTime=null;
   const checks=(drc?.results||[]).map((row,index)=>{
     const {name,line,specText,worstActualText,marginText,marginNs,message}=row;
-    const state=Object.hasOwn(counts,row.status)?row.status:'UNKNOWN';
+    const state=Object.hasOwn(counts,row.status) && (row.status!=='PROVED'||row.certVerified===true)?row.status:'UNKNOWN';
     counts[state]++;
     if(Number.isFinite(marginNs) && (!worstTime || marginNs<worstTime.marginNs))
       worstTime={index,name,line,marginNs,marginText};
@@ -28552,12 +28584,15 @@ function validMatrix(r) {
      !Array.isArray(r.excludedConditions) || r.conditions[0]?.condition!=='Chart') return false;
   const names=r.conditions.map(c=>c.condition);
   if(new Set(names).size!==names.length || r.conditionChecks.some(x=>!names.includes(x.condition))) return false;
+  if(r.status==='PROVED' && (!Array.isArray(r.requestedConditions) ||
+     names.length!==r.requestedConditions.length || names.some((name,i)=>name!==r.requestedConditions[i]) ||
+     names[1]!=='Min'||names[2]!=='Typ'||names[3]!=='Max')) return false;
   for(const c of r.conditions) {
     const rows=r.conditionChecks.filter(x=>x.condition===c.condition);
     if(new Set(rows.map(x=>x.name)).size!==rows.length) return false;
     if(!c.condition || !['PROVED','FAIL','UNKNOWN'].includes(c.status) ||
        rows.some(x=>!['PROVED','FAIL','UNKNOWN','ERROR'].includes(x.status))) return false;
-    if(c.status==='PROVED' && (rows.length!==r.drc?.results?.length || checkStatus(rows)!=='PROVED')) return false;
+    if(c.status==='PROVED' && (!r.drc?.results || checkStatus(rows,r.drc.results)!=='PROVED')) return false;
     if(c.status==='FAIL' && !rows.some(x=>x.status==='FAIL')) return false;
   }
   if(r.conditions.some(c=>c.status==='FAIL')) return !r.ok && r.status==='DRC_FAIL';
@@ -28566,9 +28601,9 @@ function validMatrix(r) {
     (Array.isArray(r.coverageGaps) && r.coverageGaps.length===r.excludedConditions.length &&
      r.excludedConditions.every((name,i)=>typeof name==='string' && name.startsWith('PVT/') &&
         !names.includes(name) && name===r.coverageGaps[i]))) &&
-    r.conditions.every(c=>c.status==='PROVED') && checkStatus(r.drc.results)==='PROVED';
+    r.conditions.every(c=>c.status==='PROVED') && proofStatus(r.conditionChecks)==='PROVED' && checkStatus(r.drc.results,r.drc.requestedChecks)==='PROVED';
 }
-module.exports={checkStatus,verificationSummary,validMatrix};
+module.exports={proofStatus,checkStatus,verificationSummary,validMatrix};
 
   },
   "src/io/live-file.cjs": function(require, module, exports) {
@@ -35540,7 +35575,14 @@ function solveTimingIr(ir) {
   // Absolute-time checks also need rational slack against the origin.
   additive.set('0',{root:'0',depth:0,min:Q.ZERO,max:Q.ZERO});
   const origin={name:'@zero',displayName:'Time origin',sym:'0',min:0,typ:0,max:0,spans:{}};
+  const busBases=new Set(), ambiguousBases=new Set();
+  for(const t of ir.tracks) if(t.kind==='bus'){
+    const id=t.id.split('[')[0];
+    if(busBases.has(id)) ambiguousBases.add(id);
+    busBases.add(id);
+  }
   function lookupEvent(ref) {
+    if(ambiguousBases.size && ambiguousBases.has(ref.split('.')[0])) return null;
     if(ref==='@zero') return origin;
     if (events.has(ref)) return events.get(ref);
     // Normalize whitespace inside parens e.g. cross(PG_TH, rising)
@@ -36931,6 +36973,7 @@ module.exports={enclose,decay};
   },
   "src/drc/join-proof.cjs": function(require, module, exports) {
 'use strict';
+const {proofStatus}=require('../io/verification-summary.cjs');
 const Q=require('../../vendor/stateprove-smt/src/rational.cjs');
 const {sexprs}=require('../../vendor/stateprove-smt/src/smt.cjs');
 const {plainDecimal,exactTimeText,formatTimeNs}=require('../ir/units.cjs');
@@ -37057,6 +37100,13 @@ function proveJoin(chk,solved,a,b,query,extract,onOptimum) {
     .sort((l,r)=>index(l.split(' ')[2])-index(r.split(' ')[2]));
   const base=declarations.concat(lines).join('\n');
   let best,excluded=0;
+  const evidence=[];
+  function exclude(branch,conditions) {
+    const result=query(base,conditions);
+    if(result.status!=='unsat' || result.certVerified!==true) return false;
+    evidence.push({name:branch,status:'PROVED',certVerified:result.certVerified});
+    return true;
+  }
   for(let branch=0;branch<count;branch++) {
     let code=branch;
     const guards=[],definitions=[],dominant=[];
@@ -37078,14 +37128,14 @@ function proveJoin(chk,solved,a,b,query,extract,onOptimum) {
     catch(e) {
       // Even an infeasible order can be expensive to project. Only a
       // checked UNSAT proof permits skipping that order.
-      if(e.message==='Projection budget exceeded' && query(base,conditions).certVerified){
+      if(e.message==='Projection budget exceeded' && exclude(branch,conditions)){
         excluded++;
         continue;
       }
       return unknown(e.message);
     }
     if(!value) {
-      if(!query(base,conditions).certVerified) return unknown('Unverified branch exclusion.');
+      if(!exclude(branch,conditions)) return unknown('Unverified branch exclusion.');
       excluded++;
       continue;
     }
@@ -37097,9 +37147,12 @@ function proveJoin(chk,solved,a,b,query,extract,onOptimum) {
     try {
       if(!attained(forms,at.solver.model(),objective,value)) return unknown('Extremum replay mismatch.');
     } catch {return unknown('Incomplete composite witness.');}
+    evidence.push({name:branch,status:'PROVED',certVerified:bound.certVerified});
     if(!best || (lower?cmp(value,best.value)<0:cmp(value,best.value)>0))
       best={value,dominant,solver:at.solver};
   }
+  if(proofStatus(evidence,Array.from({length:count},(_,name)=>({name})))!=='PROVED')
+    return unknown('Incomplete branch evidence.');
   if(!best) return unknown('No feasible trigger order.');
   const slack=lower?sub(best.value,limit):sub(limit,best.value);
   const passed=slack.n>0n || (slack.n===0n && chk.op.endsWith('='));
@@ -37126,6 +37179,7 @@ module.exports={proveJoin,guardedMinimum};
   },
   "src/drc/join-branches.cjs": function(require, module, exports) {
 'use strict';
+const {proofStatus}=require('../io/verification-summary.cjs');
 // A composite trigger all(...) is the latest input and any(...) the
 // earliest. For each choice of dominant input, the trigger equals that
 // input and is not earlier (all) or later (any) than every competitor.
@@ -37169,6 +37223,7 @@ function joinBranches(chk,solved,events,deps) {
   const base=['(set-logic QF_LRA)',...scope.smtVars.map(v=>'(declare-const '+v.sym+' Real)'),
     ...scope.smtAsserts.filter(line=>!owned.includes(line.split(' ')[2]?.replace(/\)+$/,'')))].join('\n');
   const out={excluded:0};
+  const evidence=[];
   for(let branch=0;branch<count && !out.failed;branch++) {
     const choices={},dominant=[];
     for(const [k,{sym,join}] of picked.entries()) {
@@ -37183,17 +37238,23 @@ function joinBranches(chk,solved,events,deps) {
       return variant.smtAsserts.slice(variant.assertionStarts[i],variant.assertionStarts[i+1] ?? variant.smtAsserts.length);
     }).join('\n');
     const feasible=query(base,conditions);
-    if(feasible.certVerified) {out.excluded++;continue;}
+    if(feasible.status==='unsat' && feasible.certVerified===true) {
+      evidence.push({name:branch,status:'PROVED',certVerified:feasible.certVerified});
+      out.excluded++;
+      continue;
+    }
     if(feasible.status!=='sat') {out.reason='Unverified composite trigger branch.';continue;}
     const result=run(variant);
+    evidence.push({name:branch,status:result.status,certVerified:result.certVerified});
     if(result.status==='FAIL') out.failed={...result,dominant};
     else if(result.status==='PROVED' && result.certVerified) out.proved=result;
     else out.reason=result.message || 'Inconclusive composite trigger branch.';
   }
   const note={method:'dominant input enumeration',branches:count,excludedBranches:out.excluded};
-  if(out.failed) return {...out.failed,...note};
+  const verdict=proofStatus(evidence,Array.from({length:count},(_,name)=>({name})));
+  if(verdict==='FAIL') return {...out.failed,...note};
   if(out.reason) return unknown(out.reason+' ('+where+')');
-  if(!out.proved) return unknown('No feasible trigger order ('+where+').');
+  if(verdict!=='PROVED' || !out.proved) return unknown('No feasible trigger order ('+where+').');
   return {...out.proved,...note};
 }
 module.exports={joinBranches,branchSolved};
@@ -37853,6 +37914,10 @@ module.exports={setupLimit,setupReport,tighter};
   },
   "src/drc/smt-drc.cjs": function(require, module, exports) {
 'use strict';
+const {proofStatus}=require('../io/verification-summary.cjs');
+const {CrossingCoverageMachine}=require('../generated/crossing_coverage/CrossingCoverageMachine.cjs');
+const {EdgeIndexMachine}=require('../generated/edge_index/EdgeIndexMachine.cjs');
+const {WaveChangeMachine}=require('../generated/wave_change/WaveChangeMachine.cjs');
 const {jitterBudget,jitterDifference}=require('../solver/jitter-tracking.cjs');
 const {setupLimit,setupReport,tighter}=require('./derived-fmax.cjs');
 
@@ -38010,6 +38075,13 @@ function runSmtDrc(solved) {
     }
   }
 
+  // Preserve the original requests even if a dispatch path drops a row.
+  if(results.length!==ir.checks.length || ir.checks.some((c,i)=>results[i]?.name!==c.name)) {
+    const aligned=ir.checks.map((chk,i)=>results[i]?.name===chk.name && results[i].status==='FAIL'
+      ?results[i]:incomplete(chk,'Check result coverage mismatch.','UNKNOWN'));
+    results.length=0;
+    for(const row of aligned) results.push(row);
+  }
   checkClockCoverage(solved,results);
   const diagnostics=[];
   results.forEach((row,i)=>{
@@ -38076,7 +38148,7 @@ function runSmtDrc(solved) {
   for (const { frequency } of results) {
     if (frequency && tighter(frequency, limits.get(frequency.clock))) limits.set(frequency.clock, frequency);
   }
-  return { ok: violations === 0, violations, results, diagnostics, criticalPath, setupReport:setupReport(ir.checks,results), setupLimits: [...limits.values()] };
+  return { ok: violations === 0, violations, requestedChecks:ir.checks.map(({name,line})=>({name,line})), results, diagnostics, criticalPath, setupReport:setupReport(ir.checks,results), setupLimits: [...limits.values()] };
 }
 
 function buildBaseSmtScript(solved) {
@@ -38293,17 +38365,25 @@ function uncertainEdges(solved) {
     const events=track.resolvedEvents;
     // Two transitions at one instant need not produce an observable pulse.
     // All subsequent indices can shift. Different tracks remain independent.
-    const collision=events.findIndex((e,i)=>i>1 && ['rising','falling'].includes(e.kind) &&
-      ['rising','falling'].includes(events[i-1].kind) && differenceRange(e,events[i-1]).min<=0);
-    if(collision>=0) for(const e of events.slice(collision-1)) collisions.add(e.sym);
-    for(const polarity of ['rising','falling']) {
-      // Z is an explicit driver state. DDR counts drive enable as an edge
-      // and the resolver reports SOLVER_Z_EDGE with its index and time.
-      const start=events.findIndex((e,i)=>e.kind===polarity &&
-        (!i || events[i-1].level==='X'));
-      if(start<0) continue;
-      for(const e of events.slice(start)) if(e.kind===polarity) invalid.add(e.sym);
+    const edge=e=>e.kind==='rising'||e.kind==='falling';
+    const collides=(e,i)=>i>1 && edge(e) && edge(events[i-1]) && differenceRange(e,events[i-1]).min<=0;
+    // Skip machine allocation on the common, completely known trace.
+    function scan(ambiguous,unknown,record) {
+      const indexScan=new EdgeIndexMachine();
+      if(!indexScan.start().ok) throw Error('Edge index initialization failed');
+      for(const [i,e] of events.entries()) {
+        const step=unknown(e)?indexScan.send_UNKNOWN():indexScan.send_SAMPLE(ambiguous(e,i));
+        if(!step.ok) throw Error('Edge index rejected sample');
+        if(!indexScan.v.allowed) record(e);
+      }
     }
+    if(events.some(collides))
+      scan((e,i)=>i+1<events.length && collides(events[i+1],i+1),()=>false,e=>collisions.add(e.sym));
+    // Z is explicit driver enable/disable. Only X hides intermediate edges.
+    if(events.some(e=>e.level==='X') || (events.length && edge(events[0])))
+      for(const polarity of ['rising','falling'])
+        scan((e,i)=>e.kind===polarity && (!i || events[i-1].level==='X'),
+          e=>e.level==='X',e=>{if(e.kind===polarity) invalid.add(e.sym);});
   }
   return {uncertain:invalid,collisions};
 }
@@ -38444,13 +38524,41 @@ function unavailableEvents(solved) {
   for(const t of solved.resolvedTracks)
     for(const e of t.resolvedEvents) if(e.rcUncertain || e.gateUnknown) invalid.add(e.sym);
   if(!segments.size) return invalid;
-  for(const e of solved.events.values()) {
+  const crossings=new Map();
+  for(const e of new Set(solved.events.values())) {
     if(!e.parentName) continue;
     if(!e.name.includes('.cross(')) continue;
+    if(!crossings.has(e.parentName)) crossings.set(e.parentName,[]);
+    crossings.get(e.parentName).push(e);
     const pair=segments.get(e.parentName);
     if(!pair || (pair.s.kind==='exp' && differenceRange(pair.s.endEvent,e).min<0) ||
        (pair.next && differenceRange(pair.next.startEvent,e).min<0)) invalid.add(e.sym);
   }
+  // A missing or duplicate occurrence shifts all subsequent indices of
+  // this threshold and polarity. Never repair numbering by skipping a row.
+  for(const track of solved.resolvedTracks) if(track.kind==='rail')
+    for(const th of track.thresholds||[]) for(const dir of ['rising','falling']) {
+      const crossingScan=new CrossingCoverageMachine();
+      if(!crossingScan.start().ok) throw Error('Crossing scan initialization failed');
+      const v=th.voltage;
+      const crosses=(a,b)=>dir==='rising'?a<b && a<=v && v<=b:a>b && a>=v && v>=b;
+      const prefix=track.id+'.cross('+th.name+','+dir+',';
+      const list=track.resolvedSegments;
+      for(const [i,s] of list.entries()) {
+        const prev=list[i-1],next=list[i+1];
+        const registered=(crossings.get(s.startEvent.name)||[]).filter(e=>e.name.startsWith(prefix));
+        const jump=prev && crosses(prev.v1,s.v0);
+        const internal=s.kind==='pwl' && s.points.some((p,j)=>j && crosses(s.points[j-1].v,p.v));
+        const oscillating=s.kind==='sin' && Math.abs(v-s.offsetV)<=Math.abs(s.ampV);
+        const duplicate=prev && prev.v1===v && s.v0===v && crosses(prev.v0,v) && crosses(v,s.v1);
+        const expected=['ramp','exp'].includes(s.kind) && crosses(s.v0,s.v1);
+        const complete=!internal && !oscillating && !duplicate &&
+          registered.length===Number(expected)+Number(!!jump) &&
+          registered.every(e=>!invalid.has(e.sym) && !(next && next.v0!==v && differenceRange(next.startEvent,e).min<=0));
+        if(!crossingScan.send_STEP(complete).ok || !crossingScan.v.allowed)
+          for(const e of registered) invalid.add(e.sym);
+      }
+    }
   return invalid;
 }
 
@@ -38459,6 +38567,16 @@ function incomplete(chk, message, status = 'ERROR') {
 }
 
 function transitions(track) {
+  if(track?.kind==='bus') {
+    const changeScan=new WaveChangeMachine();
+    if(!changeScan.start().ok) throw Error('Bus scan initialization failed');
+    return track.resolvedEvents.filter((ev,i,all)=>{
+      const prev=all[i-1];
+      if(!changeScan.send_SAMPLE(ev.state===prev?.state,ev.literal===prev?.literal,ev.label===prev?.label).ok)
+        throw Error('Bus scan rejected sample');
+      return changeScan.v.allowed;
+    });
+  }
   return (track?.resolvedEvents || []).filter((ev, i, all) => {
     const prev = all[i-1];
     return !prev || ev.level !== prev.level || ev.state !== prev.state || ev.label !== prev.label;
@@ -38469,7 +38587,8 @@ function worstResult(chk, rows) {
   if (!rows.length) return incomplete(chk, 'No eligible transition or complete pulse.');
   const failures = rows.filter(r => r.status === 'FAIL');
   const undecided = rows.find(r => !['FAIL','PROVED'].includes(r.status));
-  if (!failures.length && undecided) return undecided;
+  const verdict=proofStatus(rows);
+  if(verdict==='UNKNOWN') return undecided || incomplete(chk,'Incomplete transition evidence.','UNKNOWN');
   const score=r=>r.marginNs ?? r.marginPp ?? r.captureWindow?.marginNs ?? Infinity;
   const worst = (failures.length ? failures : rows).reduce((a,b) => score(a)<=score(b) ? a : b);
   return { ...worst, evaluated: rows.length, certVerified: rows.every(r => r.certVerified) };
@@ -38959,7 +39078,9 @@ function verifyEdgeCheck(chk, solved, slice) {
   const before = mode === 'setup' || mode === 'recovery';
   const explicit = reset && /^(.+)\.(rising|falling)$/.exec(chk.dataRef);
   const dataId = explicit ? explicit[1] : chk.dataRef;
-  const track = solved.resolvedTracks.find(t => t.id === dataId || t.id.split('[')[0] === dataId);
+  const matches=solved.resolvedTracks.filter(t=>t.id===dataId || t.id.split('[')[0]===dataId);
+  if(matches.length>1) return incomplete(chk,'Ambiguous bus name. Specify the slice.','UNKNOWN');
+  const track=matches[0];
   if (!track) return incomplete(chk, 'Unknown data signal.');
   if (reset && track.kind !== 'signal') return incomplete(chk,'Reset must be a digital signal.');
   const release = explicit ? explicit[2] : track.activeLow ? 'rising' : 'falling';
@@ -39140,11 +39261,16 @@ function verifyEdgeCheck(chk, solved, slice) {
       const initial=events[0];
       const explicit=initial?.min===0 && initial.max===0 && ['L','H'].includes(initial.level);
       const settled=ordered && last && ['L','H'].includes(last.level);
-      if (selector && explicit && settled) return incomplete(chk,'Stable binary level, no applicable transition.','N/A');
+
       // A delayed launch arriving after capture is not proof that the new
       // value was ready. Only use the initial level for independent stimulus.
-      if(!selector && explicit && settled && track.kind==='signal') {
-        if(before && events.every(e=>e.refTimeNs==null) && !track.derivedFormula) {
+      if(explicit && settled && track.kind==='signal') {
+        // The sample coincident with initialization has no prior window
+        // under the all-cycle contract. Later samples have a real prefix.
+        if(before && selector && (events.length===1 || (clk.min===0 && clk.max===0)))
+          return incomplete(chk,'No data transition or preceding observation window.','N/A');
+        const futureLaunches=selector && events.every(e=>e.refTimeNs==null || e.refTimeNs>=clk.max);
+        if(before && (futureLaunches || events.every(e=>e.refTimeNs==null)) && !track.derivedFormula) {
           const scope=slice(clk,initial);
           return verifyEventDiffCheck({...chk,evA:clk.name,evB:initial.name},scope,buildBaseSmtScript(scope));
         }
@@ -39156,7 +39282,7 @@ function verifyEdgeCheck(chk, solved, slice) {
           const script=buildBaseSmtScript(scope)+'\n(declare-const obs_end Real)\n(assert (= obs_end '+scope.toSmtRat(end)+'))';
           const bound=verifyEventDiffCheck({...chk,evA:limit.name,evB:clk.name},
             {...scope,lookupEvent:name=>name===limit.name?limit:scope.lookupEvent(name)},script);
-          if(bound.status==='PROVED') return {...bound,message:'Stable through observation end.'};
+          if(bound.status==='PROVED') return {...bound,status:selector?'N/A':'PROVED',message:'Stable through observation end.'};
         }
       }
       return incomplete(chk,'No transition on this side of the edge.', 'UNKNOWN');
@@ -39204,6 +39330,10 @@ function verifyPulseWidthCheck(chk, solved, slice) {
     const scope = slice(events[i],events[i+1]);
     rows.push(verifyEventDiffCheck({ ...chk, evA:events[i+1].name, evB:events[i].name }, scope, buildBaseSmtScript(scope)));
   }
+  // A later release has no proven upper bound. A closed pulse may
+  // already violate the limit, so keep it in the reduction as well.
+  if(events.at(-1)?.level===chk.level && ['<','<='].includes(chk.op))
+    rows.push(incomplete(chk,'Open final pulse. Add its release to verify the maximum width.','UNKNOWN'));
   return worstResult(chk, rows);
 }
 
@@ -39440,6 +39570,7 @@ module.exports={...engine(query),traceCheck};
   },
   "src/drc/candidate.cjs": function(require, module, exports) {
 'use strict';
+const {proofStatus}=require('../io/verification-summary.cjs');
 
 const {differenceRange}=require('./smt-drc.cjs');
 
@@ -39455,13 +39586,11 @@ function orderSafe(solved) {
 
 function pointResult(analysis) {
   const checks=(analysis.drc?.results || []).map(r=>({
-    name:r.name,status:r.status,marginCycles:r.marginCycles,marginRate:r.marginRate,marginV:r.marginV,marginNs:r.marginNs,marginText:r.marginText,message:r.message,
+    name:r.name,status:r.status,certVerified:r.certVerified,marginCycles:r.marginCycles,marginRate:r.marginRate,marginV:r.marginV,marginNs:r.marginNs,marginText:r.marginText,message:r.message,
     from:r.fromEvent?.name,to:r.toEvent?.name
   }));
   const ordered=analysis.ok && orderSafe(analysis.solved);
-  const status=!ordered || !checks.length ? 'UNKNOWN' :
-      checks.some(c=>c.status==='FAIL') ? 'FAIL' :
-      checks.every(c=>c.status==='PROVED') ? 'PROVED' : 'UNKNOWN';
+  const status=ordered?proofStatus(checks,analysis.ir.checks):'UNKNOWN';
   return {status,checks,ordered,message:analysis.diagnostics[0]?.meaning ||
       (!ordered?'Waveform order is uncertain.':undefined)};
 }
@@ -39486,7 +39615,11 @@ function candidate(source,base,analyze,cornerSources) {
   const failed=rows.find(r=>r.status==='FAIL');
   const unresolved=rows.find(r=>r.status!=='PROVED');
   const issue=failed || unresolved;
-  const status=failed?'FAIL':unresolved || excluded.some(p=>!p.reason.startsWith("Excluded by L"))?'UNKNOWN':'PROVED';
+  const expected=[{name:'Chart'},{name:'Min'},{name:'Typ'},{name:'Max'},...base.ir.corners,
+    ...base.ir.pvt.points.filter(p=>!p.reason)];
+  const status=proofStatus(rows.map(r=>({name:r.condition,status:r.status,
+    certVerified:proofStatus(r.checks,base.ir.checks)==='PROVED'})),expected,
+    excluded.some(p=>!p.reason.startsWith('Excluded by L')));
   const checks=rows.flatMap(r=>r.checks.map(c=>({...c,condition:r.condition})));
   const failures=checks.filter(c=>c.status==='FAIL' && rows.some(r=>r.status==='FAIL' && r.condition===c.condition));
   const lowest=key=>failures.filter(c=>Number.isFinite(c[key])).sort((a,b)=>a[key]-b[key])[0];
@@ -39507,7 +39640,8 @@ function assessment(source,base,analyze,cornerSources,baseOnly=false) {
     r.status='UNKNOWN';
     r.message='Use review to include frequency sweep results.';
   }
-  return {...info,status:r.status==='FAIL'?'DRC_FAIL':r.status,conditions:r.conditions,
+  return {...info,requestedConditions:['Chart','Min','Typ','Max',...base.ir.corners.map(c=>c.name),
+      ...base.ir.pvt.points.filter(p=>!p.reason).map(p=>p.name)],status:r.status==='FAIL'?'DRC_FAIL':r.status,conditions:r.conditions,
     conditionChecks:r.checks,summary:'ALL_CONDITIONS · '+r.conditions.length+' evaluated · '+(r.message||r.status)};
 }
 module.exports={pointResult,orderSafe,scope,candidate,assessment,maxAnalyses};
@@ -47260,6 +47394,1715 @@ class SmlPublicMachine {
 module.exports = {FeatureMarkMachine:SmlPublicMachine};
 
   },
+  "src/generated/edge_index/EdgeIndexMachine.cjs": function(require, module, exports) {
+// SML EdgeIndex | javascript
+// Generated by State Model Lab codegen (DPP API 1.0.0) from model EdgeIndex — V53 v53-1.0. Regenerate instead of editing. Times are microseconds.
+class DppError extends Error { constructor(code, message) { super(message); this.code = code; } }
+const DPP_SAFE = 9007199254740991;
+const dppFail = (c, msg) => { throw new DppError(c, msg); };
+const dppI = (x) => (x > DPP_SAFE || x < -DPP_SAFE ? dppFail('EVAL_OVERFLOW', 'int result out of range') : (x === 0 ? 0 : x));
+const dppD = (x) => (x < 0 ? dppFail('EVAL_NEGATIVE_DURATION', 'duration became negative') : x > DPP_SAFE ? dppFail('EVAL_OVERFLOW',
+'duration out of range') : x);
+const dppR = (x) => (Number.isFinite(x) ? (x === 0 ? 0 : x) : dppFail('EVAL_NON_FINITE',
+'real result is not finite'));
+const dppAddI = (x, y) => dppI(x + y);
+const dppSubI = (x, y) => dppI(x - y);
+const dppMulI = (x, y) => dppI(x * y);
+const dppNegI = (x) => dppI(-x);
+const dppModI = (x, y) => (y === 0 ? dppFail('EVAL_DIV_ZERO', 'modulo by zero') : dppI(x % y));
+const dppDivI = (x, y) => dppFail('TYPE_OPERATOR_UNSUPPORTED', 'int / int');
+const dppAddD = (x, y) => dppD(x + y);
+const dppSubD = (x, y) => dppD(x - y);
+const dppMulD = (x, y) => dppFail('TYPE_OPERATOR_UNSUPPORTED', 'operator not defined for this type');
+const dppDivD = (x, y) => dppFail('TYPE_OPERATOR_UNSUPPORTED', 'operator not defined for this type');
+const dppModD = (x, y) => dppFail('TYPE_OPERATOR_UNSUPPORTED', 'operator not defined for this type');
+const dppModR = (x, y) => dppFail('TYPE_OPERATOR_UNSUPPORTED', 'operator not defined for this type');
+const dppAddR = (x, y) => dppR(x + y);
+const dppSubR = (x, y) => dppR(x - y);
+const dppMulR = (x, y) => dppR(x * y);
+const dppNegR = (x) => dppR(-x);
+const dppDivR = (x, y) => (y === 0 ? dppFail('EVAL_DIV_ZERO', 'division by zero') : dppR(x / y));
+const dppToReal = (x) => dppR(x);
+const dppAbsI = (x) => dppI(Math.abs(x));
+const dppAbsR = (x) => dppR(Math.abs(x));
+const dppMinI = (x, y) => dppI(Math.min(x, y));
+const dppMaxI = (x, y) => dppI(Math.max(x, y));
+const dppMinR = (x, y) => dppR(Math.min(x, y));
+const dppMaxR = (x, y) => dppR(Math.max(x, y));
+const dppFloor = (x) => dppI(Math.floor(x));
+const dppCeil = (x) => dppI(Math.ceil(x));
+const dppRound = (x) => dppI(Math.abs(x - Math.trunc(x)) >= 0.5 ? Math.trunc(x) + Math.sign(x) : Math.trunc(x));
+const dppSqrt = (x) => (x < 0 ? dppFail('EVAL_DOMAIN', 'sqrt of a negative number') : dppR(Math.sqrt(x)));
+const dppPow = (x, y) => ((x === 0 && y < 0) || (x < 0 && !Number.isInteger(y)) ? dppFail('EVAL_DOMAIN',
+'pow domain error') : dppR(Math.pow(x, y)));
+const dppSin = (x) => dppR(Math.sin(x));
+const dppCos = (x) => dppR(Math.cos(x));
+const dppTan = (x) => dppR(Math.tan(x));
+const dppFailI = (c) => dppFail(c, 'value out of range');
+const dppFailR = dppFailI;
+const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+const MODEL_INITIAL = "Initial";
+const MICROSTEP_LIMIT = 1000;
+const ENUMS = {  };
+const INPUT_TYPES = {  };
+const EVENTS = { ["SAMPLE"]: [["ambiguous","bool"]], ["UNKNOWN"]: [] };
+const STATES = {
+  ["Initial"]: { parent: null, initial: null, inv: (m) => (!m.v["allowed"]) },
+  ["Lost"]: { parent: null, initial: null, inv: (m) => (!m.v["allowed"]) },
+  ["Selected"]: { parent: null, initial: null, inv: (m) => m.v["allowed"] },
+};
+const TRANSITIONS = [
+  // transition  Gap0  Initial -> Lost  [definition]
+  {
+    id: "Gap0", srcKind: 2, src: "Initial", trig: "event", on: "SAMPLE", internal: false,
+    target: "Lost", pri: 1, depth: 1, exact: 1, guard: (m, a) => a["ambiguous"], action: (m,
+    a) => {
+      m.v["allowed"] = false;
+    }
+  },
+  // transition  Gap1  Selected -> Lost  [definition]
+  {
+    id: "Gap1", srcKind: 2, src: "Selected", trig: "event", on: "SAMPLE", internal: false,
+    target: "Lost", pri: 1, depth: 1, exact: 1, guard: (m, a) => a["ambiguous"], action: (m,
+    a) => {
+      m.v["allowed"] = false;
+    }
+  },
+  // transition  Match0  Initial -> Selected  [definition]
+  {
+    id: "Match0", srcKind: 2, src: "Initial", trig: "event", on: "SAMPLE", internal: false,
+    target: "Selected", pri: 1, depth: 1, exact: 1, guard: (m, a) => (!a["ambiguous"]),
+    action: (m, a) => {
+      m.v["allowed"] = true;
+    }
+  },
+  // transition  Match1  Selected -> Selected  [definition]
+  {
+    id: "Match1", srcKind: 2, src: "Selected", trig: "event", on: "SAMPLE", internal: false,
+    target: "Selected", pri: 1, depth: 1, exact: 1, guard: (m, a) => (!a["ambiguous"]),
+    action: (m, a) => {
+      m.v["allowed"] = true;
+    }
+  },
+  // transition  Missing  Selected -> Lost  [definition]
+  {
+    id: "Missing", srcKind: 2, src: "Selected", trig: "event", on: "UNKNOWN", internal: false,
+    target: "Lost", pri: 1, depth: 1, exact: 1, action: (m, a) => {
+      m.v["allowed"] = false;
+    }
+  },
+  // transition  Remain  Lost -> Lost  [definition]
+  {
+    id: "Remain", srcKind: 2, src: "Lost", trig: "event", on: "UNKNOWN", internal: false,
+    target: "Lost", pri: 1, depth: 1, exact: 1, action: (m, a) => {
+      m.v["allowed"] = false;
+    }
+  },
+  // transition  Sticky  Lost -> Lost  [definition]
+  {
+    id: "Sticky", srcKind: 2, src: "Lost", trig: "event", on: "SAMPLE", internal: false,
+    target: "Lost", pri: 1, depth: 1, exact: 1, action: (m, a) => {
+      m.v["allowed"] = false;
+    }
+  },
+  // transition  Wait  Initial -> Initial  [definition]
+  {
+    id: "Wait", srcKind: 2, src: "Initial", trig: "event", on: "UNKNOWN", internal: false,
+    target: "Initial", pri: 1, depth: 1, exact: 1, action: (m, a) => {
+      m.v["allowed"] = false;
+    }
+  },
+];
+const cmp = (x, y) => (x.pri - y.pri) || (x.depth - y.depth) || (x.exact - y.exact);
+// V53 journal value check (wire format): raw bool/string/finite number, or exactly {type, value} with a well-formed value
+function unicodeOk(x) {
+  for (let i=0;i<x.length;i++) {
+    const c=x.charCodeAt(i);
+    if (c>=55296 && c<=56319) {
+      const d=x.charCodeAt(++i);
+      if (!(d>=56320 && d<=57343)) return false;
+    } else if(c>=56320 && c<=57343) return false;
+  } return true;
+}
+function journalOk(x) {
+  if (typeof x === 'boolean') return true;
+  if (typeof x === 'string') return unicodeOk(x);
+  if (typeof x === 'number') return Number.isFinite(x);
+  if (!x || Object.prototype.toString.call(x) !== '[object Object]') return false;
+  const ks = Object.keys(x);
+  if (ks.length !== 2 || !own(x, 'type') || !own(x, 'value')) return false;
+  const t = x.type, v = x.value;
+  if (typeof t !== 'string' || !t || !unicodeOk(t)) return false;
+  if (t === 'bool') return typeof v === 'boolean';
+  if (t === 'int' || t === 'duration') return Number.isSafeInteger(v) && (t !== 'duration' || v >= 0);
+  if (t === 'real') return typeof v === 'number' && Number.isFinite(v);
+  return typeof v === 'string' && unicodeOk(v);
+  }
+function journalMap(m) {
+  if (m == null) return true;
+  if (Object.prototype.toString.call(m) !== '[object Object]') return false;
+  for (const k of Object.keys(m)) if (!unicodeOk(k) || !journalOk(m[k])) return false;
+  return true;
+}
+function coerce(t, x) {
+  if (x && typeof x === 'object' && Object.prototype.hasOwnProperty.call(x, 'type')) {
+    if (x.type !== t) return {
+      ok: false
+    };
+    x = x.value;
+  }
+  if (t === 'bool') return typeof x === 'boolean' ? { ok: true, value: x } : { ok: false };
+  if (t === 'int') return Number.isSafeInteger(x) ? { ok: true, value: x } : { ok: false };
+  if (t === 'real') return typeof x === 'number' && Number.isFinite(x) ? {
+    ok: true, value: Object.is(x, -0) ? 0 : x
+  } : {
+    ok: false
+  };
+  if (t === 'string') return typeof x === 'string' ? { ok: true, value: x } : { ok: false };
+  if (t === 'duration') return Number.isSafeInteger(x) && x >= 0 ? { ok: true, value: x } : { ok: false };
+  return own(ENUMS, t) && ENUMS[t].indexOf(x) >= 0 ? { ok: true, value: x } : { ok: false };
+}
+class EdgeIndexMachineCore {
+  v = EdgeIndexMachineCore.initialValues();
+  leaf = '';
+  time = 0;
+  timers = EdgeIndexMachineCore.initialTimers();
+  status = 'NotStarted';
+  fired = [];
+  micro = 0;
+  static initialValues() { return { ["allowed"]: false }; }
+  static initialTimers() { return {  }; }
+  get state() { return this.leaf; }
+  isIn(path) { return this.leaf === path || this.leaf.startsWith(path + '.'); }
+  start(inputs = {}) {
+    if (!journalMap(inputs)) return this.reject('JOURNAL_VALUE');
+    return this.tx(() => {
+      this.v = EdgeIndexMachineCore.initialValues();
+      this.timers = EdgeIndexMachineCore.initialTimers();
+      this.time = 0;
+      const c = this.applyInputs(inputs);
+      if (c) return c;
+      let s = MODEL_INITIAL;
+      this.enter(s, {});
+      while (STATES[s].initial) {
+        s = STATES[s].initial;
+        this.enter(s, {});
+      } this.leaf = s;
+      this.auto();
+      this.checkInvariants();
+      return null;
+    }, true);
+  }
+  dispatch(ev, args = {}, inputs) {
+    if (typeof ev !== 'string' || !unicodeOk(ev) || !journalMap(args) || !journalMap(inputs)) return this.reject('JOURNAL_VALUE');
+    return this.tx(() => {
+    if (inputs != null) { const c = this.applyInputs(inputs); if (c) return c; }
+    if (args == null) args = {}; if (typeof args !== 'object' || Array.isArray(args)) return 'JOURNAL_VALUE';
+    if (!own(EVENTS, ev)) return 'EVENT_UNKNOWN'; const def = EVENTS[ev];
+    for (const [p] of def) if (!Object.prototype.hasOwnProperty.call(args, p)) return 'EVENT_ARGUMENT_MISSING';
+    for (const k of Object.keys(args)) if (!def.some((d) => d[0] === k)) return 'EVENT_ARGUMENT_EXTRA';
+    const a = Object.create(null);
+    for (const [p, t] of def) {
+      const c = coerce(t, args[p]);
+      if (!c.ok) return 'EVENT_ARGUMENT_TYPE';
+      a[p] = c.value;
+    }
+    const t = this.resolve('event', ev, a);
+    if (typeof t === 'string') return t;
+    if (!t) return 'EVENT_UNHANDLED';
+    this.exec(t, a); this.auto(); this.checkInvariants(); return null; }); }
+  setInputs(inputs) {
+    if (!journalMap(inputs)) return this.reject('JOURNAL_VALUE');
+    return this.tx(() => {
+      const c = this.applyInputs(inputs);
+      if (c) return c;
+      this.auto();
+      this.checkInvariants();
+      return null;
+    });
+  }
+  advance(us) { if (!journalOk(us)) return this.reject('JOURNAL_VALUE'); return this.tx(() => {
+    const c = coerce('duration', us);
+    if (!c.ok) return 'TYPE_MISMATCH';
+    const target = this.time + c.value;
+    if (target > DPP_SAFE) dppFail('EVAL_OVERFLOW', 'logical time out of range');
+    for (;;) { let due = null;
+      for (const n of Object.keys(this.timers)) {
+        const x = this.timers[n];
+        if (x.running && x.deadline <= target && (!due || x.deadline < due[1].deadline || (x.deadline === due[1].deadline && n < due[0]))) due = [n,
+        x];
+      }
+      if (!due) break; this.time = due[1].deadline; this.timers[due[0]] = { running: false, deadline: 0 };
+      const t = this.resolve('timeout', due[0], {});
+      if (!t || typeof t === 'string') throw new DppError('EVENT_UNHANDLED', 'no transition handles timeout(' + due[0] + ')');
+      this.exec(t, {}); this.auto(); }
+    this.time = target; this.auto(); this.checkInvariants(); return null; }); }
+  send_SAMPLE(p_ambiguous) { return this.dispatch("SAMPLE", { ["ambiguous"]: p_ambiguous }); }
+  send_UNKNOWN() { return this.dispatch("UNKNOWN", {  }); }
+  startTimer(name, us) {
+    const dl = this.time + us;
+    if (dl > DPP_SAFE) dppFail('EVAL_OVERFLOW', 'timer deadline out of range');
+    this.timers[name] = {
+      running: true, deadline: dl
+    };
+  }
+  cancelTimer(name) { this.timers[name] = { running: false, deadline: 0 }; }
+  save() { return JSON.stringify([this.v, this.leaf, this.time, this.timers]); }
+  restore(s) {
+    const x = JSON.parse(s);
+    this.v = x[0];
+    this.leaf = x[1];
+    this.time = x[2];
+    this.timers = x[3];
+  }
+  reject(code) { return { ok: false, rejected: true, code, state: this.leaf, fired: [] }; } // V53 rejects malformed wire values before checking the engine state
+  tx(fn, isStart = false) {
+    if (!isStart && this.status === 'ErrorLock') return {
+      ok: false, rejected: true, code: 'ENGINE_ERROR_LOCK', state: this.leaf, fired: []
+    };
+    if (!isStart && this.status !== 'Idle') return {
+      ok: false, rejected: true, code: 'ENGINE_NOT_STARTED', state: this.leaf, fired: []
+    };
+    const saved = this.save(); this.fired = []; this.micro = 0;
+    try {
+      const code = fn();
+      if (code) {
+        this.restore(saved);
+        return {
+          ok: false, rejected: true, code, state: this.leaf, fired: []
+        };
+      } this.status = 'Idle';
+      return {
+        ok: true, code: 'OK', state: this.leaf, fired: this.fired.slice()
+      };
+    }
+    catch (e) {
+      this.restore(saved);
+      if (!(e instanceof DppError)) throw e;
+      this.status = 'ErrorLock';
+      return {
+        ok: false, error: true, code: e.code, message: e.message, state: this.leaf, fired: []
+      };
+    }
+  }
+  applyInputs(p) {
+    if (p == null) return null;
+    if (typeof p !== 'object' || Array.isArray(p)) return 'JOURNAL_VALUE';
+    for (const k of Object.keys(p)) {
+      if (!own(INPUT_TYPES, k)) return 'TYPE_NOT_ASSIGNABLE';
+      const t = INPUT_TYPES[k];
+      const c = coerce(t, p[k]);
+      if (!c.ok) return 'TYPE_MISMATCH';
+      (this.v)[k] = c.value;
+    } return null;
+  }
+  srcMatch(t) {
+    return t.srcKind === 0 || (t.srcKind === 1 ? this.leaf.startsWith(t.src + '.') : (this.leaf === t.src || this.leaf.startsWith(t.src + '.')));
+  }
+  resolve(kind, name, a) {
+    const c = TRANSITIONS.filter((t) => t.trig === kind && (kind === 'auto' || t.on === name) && this.srcMatch(t));
+    if (!c.length) return kind === 'event' ? 'EVENT_UNHANDLED' : null;
+    const en = []; let bad = null;
+    for (const t of c) {
+      try {
+        if (!t.guard || t.guard(this, a)) en.push(t);
+      } catch (e) {
+        bad = bad || e;
+      }
+    }
+    if (bad) throw new DppError('GUARD_EVALUATION_ERROR', String(bad && bad.message || bad));
+    if (!en.length) return kind === 'event' ? 'EVENT_GUARD_REJECTED' : null;
+    en.sort((x, y) => cmp(y, x)); const tied = en.filter((t) => cmp(t, en[0]) === 0);
+    if (tied.length > 1) throw new DppError('TRANSITION_AMBIGUOUS', 'ambiguous transitions: ' + tied.map((t) => t.id).sort().join(', '));
+    return en[0]; }
+  exec(t, a) {
+    if (++this.micro > MICROSTEP_LIMIT) throw new DppError('RESOURCE_MICROSTEPS', 'too many transitions in one operation');
+    if (t.internal) { if (t.action) t.action(this, a); } else {
+      const leafParts = this.leaf.split('.');
+      const srcParts = t.srcKind === 2 ? t.src.split('.') : leafParts;
+      const tgt = t.target.split('.');
+      let common = 0;
+      while (common < srcParts.length && common < tgt.length && srcParts[common] === tgt[common]) common++;
+      if (common === srcParts.length) common--;
+      const b = Math.max(0, common);
+      for (let d = leafParts.length; d > b; d--) this.exit(leafParts.slice(0, d).join('.'), a);
+      if (t.action) t.action(this, a);
+      for (let d = b + 1; d <= tgt.length; d++) this.enter(tgt.slice(0, d).join('.'), a);
+      let s = t.target;
+      while (STATES[s].initial) {
+        s = STATES[s].initial;
+        this.enter(s, a);
+      } this.leaf = s;
+      }
+    this.fired.push(t.id); }
+  enter(n, a) { const s = STATES[n]; if (s.entry) s.entry(this, a); }
+  exit(n, a) {
+    const s = STATES[n];
+    if (s.exit) s.exit(this, a);
+    for (const k of Object.keys(this.timers)) if (k.startsWith(n + '.')) this.timers[k] = {
+      running: false, deadline: 0
+    };
+  }
+  auto() {
+    const seen = new Set([this.save()]);
+    for (;;) {
+      const t = this.resolve('auto', '', {});
+      if (!t || typeof t === 'string') return;
+      this.exec(t, {});
+      const k = this.save();
+      if (seen.has(k)) throw new DppError('NON_PROGRESS_LOOP', 'auto transitions returned to an earlier state');
+      seen.add(k);
+    }
+  }
+  checkInvariants() {
+    const parts = this.leaf.split('.');
+    for (let i = 1; i <= parts.length; i++) {
+      const n = parts.slice(0, i).join('.');
+      const s = STATES[n];
+      if (!s.inv) continue;
+      let ok;
+      try {
+        ok = s.inv(this);
+      } catch (e) {
+        throw new DppError('INVARIANT_EVALUATION_ERROR', n + ': ' + (e && e.message));
+      } if (!ok) throw new DppError('INVARIANT_FALSE', n + ' invariant is false');
+    }
+  }
+}
+
+// Only the public facade is exported. Snapshots never alias live state.
+class SmlPublicMachine {
+  #machine = new EdgeIndexMachineCore();
+  get v() { return Object.freeze({ ...this.#machine.v }); }
+  get timers() {
+    return Object.freeze(Object.fromEntries(Object.entries(this.#machine.timers).map(([k,
+    t]) => [k, Object.freeze({
+      ...t
+    })])));
+  }
+  get fired() { return Object.freeze([...this.#machine.fired]); }
+  get state() { return this.#machine.state; }
+  get leaf() { return this.#machine.leaf; }
+  get time() { return this.#machine.time; }
+  get status() { return this.#machine.status; }
+  static initialValues() { return EdgeIndexMachineCore.initialValues(); }
+  static initialTimers() { return EdgeIndexMachineCore.initialTimers(); }
+  /** Read model inputs, then publish the committed values and operation result. */
+  poll(sample, publish) {
+    const result = this.setInputs(sample());
+    publish(this.v, result);
+    return result;
+  }
+  /** isIn operation on the model. @returns {ReturnType<EdgeIndexMachineCore["isIn"]>} */
+  isIn(...args) { return this.#machine.isIn(...args); }
+  /** start operation on the model. @returns {ReturnType<EdgeIndexMachineCore["start"]>} */
+  start(...args) { return this.#machine.start(...args); }
+  /** dispatch operation on the model. @returns {ReturnType<EdgeIndexMachineCore["dispatch"]>} */
+  dispatch(...args) { return this.#machine.dispatch(...args); }
+  /** setInputs operation on the model. @returns {ReturnType<EdgeIndexMachineCore["setInputs"]>} */
+  setInputs(...args) { return this.#machine.setInputs(...args); }
+  /** advance operation on the model. @returns {ReturnType<EdgeIndexMachineCore["advance"]>} */
+  advance(...args) { return this.#machine.advance(...args); }
+  /** Dispatch SAMPLE.
+   * @param {boolean} p_ambiguous
+   * @returns {{ok: boolean, code: string, state: string, fired: string[]}}
+   */
+  send_SAMPLE(p_ambiguous) { return this.#machine.send_SAMPLE(p_ambiguous); }
+  /** Dispatch UNKNOWN.
+   * @returns {{ok: boolean, code: string, state: string, fired: string[]}}
+   */
+  send_UNKNOWN() { return this.#machine.send_UNKNOWN(); }
+}
+module.exports = {EdgeIndexMachine:SmlPublicMachine};
+
+  },
+  "src/generated/wave_change/WaveChangeMachine.cjs": function(require, module, exports) {
+// SML WaveChange | javascript
+// Generated by State Model Lab codegen (DPP API 1.0.0) from model WaveChange — V53 v53-1.0. Regenerate instead of editing. Times are microseconds.
+class DppError extends Error { constructor(code, message) { super(message); this.code = code; } }
+const DPP_SAFE = 9007199254740991;
+const dppFail = (c, msg) => { throw new DppError(c, msg); };
+const dppI = (x) => (x > DPP_SAFE || x < -DPP_SAFE ? dppFail('EVAL_OVERFLOW', 'int result out of range') : (x === 0 ? 0 : x));
+const dppD = (x) => (x < 0 ? dppFail('EVAL_NEGATIVE_DURATION', 'duration became negative') : x > DPP_SAFE ? dppFail('EVAL_OVERFLOW',
+'duration out of range') : x);
+const dppR = (x) => (Number.isFinite(x) ? (x === 0 ? 0 : x) : dppFail('EVAL_NON_FINITE',
+'real result is not finite'));
+const dppAddI = (x, y) => dppI(x + y);
+const dppSubI = (x, y) => dppI(x - y);
+const dppMulI = (x, y) => dppI(x * y);
+const dppNegI = (x) => dppI(-x);
+const dppModI = (x, y) => (y === 0 ? dppFail('EVAL_DIV_ZERO', 'modulo by zero') : dppI(x % y));
+const dppDivI = (x, y) => dppFail('TYPE_OPERATOR_UNSUPPORTED', 'int / int');
+const dppAddD = (x, y) => dppD(x + y);
+const dppSubD = (x, y) => dppD(x - y);
+const dppMulD = (x, y) => dppFail('TYPE_OPERATOR_UNSUPPORTED', 'operator not defined for this type');
+const dppDivD = (x, y) => dppFail('TYPE_OPERATOR_UNSUPPORTED', 'operator not defined for this type');
+const dppModD = (x, y) => dppFail('TYPE_OPERATOR_UNSUPPORTED', 'operator not defined for this type');
+const dppModR = (x, y) => dppFail('TYPE_OPERATOR_UNSUPPORTED', 'operator not defined for this type');
+const dppAddR = (x, y) => dppR(x + y);
+const dppSubR = (x, y) => dppR(x - y);
+const dppMulR = (x, y) => dppR(x * y);
+const dppNegR = (x) => dppR(-x);
+const dppDivR = (x, y) => (y === 0 ? dppFail('EVAL_DIV_ZERO', 'division by zero') : dppR(x / y));
+const dppToReal = (x) => dppR(x);
+const dppAbsI = (x) => dppI(Math.abs(x));
+const dppAbsR = (x) => dppR(Math.abs(x));
+const dppMinI = (x, y) => dppI(Math.min(x, y));
+const dppMaxI = (x, y) => dppI(Math.max(x, y));
+const dppMinR = (x, y) => dppR(Math.min(x, y));
+const dppMaxR = (x, y) => dppR(Math.max(x, y));
+const dppFloor = (x) => dppI(Math.floor(x));
+const dppCeil = (x) => dppI(Math.ceil(x));
+const dppRound = (x) => dppI(Math.abs(x - Math.trunc(x)) >= 0.5 ? Math.trunc(x) + Math.sign(x) : Math.trunc(x));
+const dppSqrt = (x) => (x < 0 ? dppFail('EVAL_DOMAIN', 'sqrt of a negative number') : dppR(Math.sqrt(x)));
+const dppPow = (x, y) => ((x === 0 && y < 0) || (x < 0 && !Number.isInteger(y)) ? dppFail('EVAL_DOMAIN',
+'pow domain error') : dppR(Math.pow(x, y)));
+const dppSin = (x) => dppR(Math.sin(x));
+const dppCos = (x) => dppR(Math.cos(x));
+const dppTan = (x) => dppR(Math.tan(x));
+const dppFailI = (c) => dppFail(c, 'value out of range');
+const dppFailR = dppFailI;
+const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+const MODEL_INITIAL = "Empty";
+const MICROSTEP_LIMIT = 1000;
+const ENUMS = {  };
+const INPUT_TYPES = {  };
+const EVENTS = { ["SAMPLE"]: [["sameState","bool"],["sameValue","bool"],["sameLabel","bool"]] };
+const STATES = {
+  ["Empty"]: { parent: null, initial: null, inv: (m) => (!m.v["allowed"]) },
+  ["Repeat"]: { parent: null, initial: null, inv: (m) => (!m.v["allowed"]) },
+  ["Selected"]: { parent: null, initial: null, inv: (m) => m.v["allowed"] },
+};
+const TRANSITIONS = [
+  // transition  First  Empty -> Selected  [definition]
+  {
+    id: "First", srcKind: 2, src: "Empty", trig: "event", on: "SAMPLE", internal: false,
+    target: "Selected", pri: 1, depth: 1, exact: 1, action: (m, a) => {
+      m.v["allowed"] = true;
+    }
+  },
+  // transition  Keep0  Selected -> Selected  [definition]
+  {
+    id: "Keep0", srcKind: 2, src: "Selected", trig: "event", on: "SAMPLE", internal: false,
+    target: "Selected", pri: 1, depth: 1, exact: 1, guard: (m, a) => (!((a["sameState"] && a["sameValue"]) && a["sameLabel"])),
+    action: (m, a) => {
+      m.v["allowed"] = true;
+    }
+  },
+  // transition  Keep1  Repeat -> Selected  [definition]
+  {
+    id: "Keep1", srcKind: 2, src: "Repeat", trig: "event", on: "SAMPLE", internal: false,
+    target: "Selected", pri: 1, depth: 1, exact: 1, guard: (m, a) => (!((a["sameState"] && a["sameValue"]) && a["sameLabel"])),
+    action: (m, a) => {
+      m.v["allowed"] = true;
+    }
+  },
+  // transition  Skip0  Selected -> Repeat  [definition]
+  {
+    id: "Skip0", srcKind: 2, src: "Selected", trig: "event", on: "SAMPLE", internal: false,
+    target: "Repeat", pri: 1, depth: 1, exact: 1, guard: (m, a) => ((a["sameState"] && a["sameValue"]) && a["sameLabel"]),
+    action: (m, a) => {
+      m.v["allowed"] = false;
+    }
+  },
+  // transition  Skip1  Repeat -> Repeat  [definition]
+  {
+    id: "Skip1", srcKind: 2, src: "Repeat", trig: "event", on: "SAMPLE", internal: false,
+    target: "Repeat", pri: 1, depth: 1, exact: 1, guard: (m, a) => ((a["sameState"] && a["sameValue"]) && a["sameLabel"]),
+    action: (m, a) => {
+      m.v["allowed"] = false;
+    }
+  },
+];
+const cmp = (x, y) => (x.pri - y.pri) || (x.depth - y.depth) || (x.exact - y.exact);
+// V53 journal value check (wire format): raw bool/string/finite number, or exactly {type, value} with a well-formed value
+function unicodeOk(x) {
+  for (let i=0;i<x.length;i++) {
+    const c=x.charCodeAt(i);
+    if (c>=55296 && c<=56319) {
+      const d=x.charCodeAt(++i);
+      if (!(d>=56320 && d<=57343)) return false;
+    } else if(c>=56320 && c<=57343) return false;
+  } return true;
+}
+function journalOk(x) {
+  if (typeof x === 'boolean') return true;
+  if (typeof x === 'string') return unicodeOk(x);
+  if (typeof x === 'number') return Number.isFinite(x);
+  if (!x || Object.prototype.toString.call(x) !== '[object Object]') return false;
+  const ks = Object.keys(x);
+  if (ks.length !== 2 || !own(x, 'type') || !own(x, 'value')) return false;
+  const t = x.type, v = x.value;
+  if (typeof t !== 'string' || !t || !unicodeOk(t)) return false;
+  if (t === 'bool') return typeof v === 'boolean';
+  if (t === 'int' || t === 'duration') return Number.isSafeInteger(v) && (t !== 'duration' || v >= 0);
+  if (t === 'real') return typeof v === 'number' && Number.isFinite(v);
+  return typeof v === 'string' && unicodeOk(v);
+  }
+function journalMap(m) {
+  if (m == null) return true;
+  if (Object.prototype.toString.call(m) !== '[object Object]') return false;
+  for (const k of Object.keys(m)) if (!unicodeOk(k) || !journalOk(m[k])) return false;
+  return true;
+}
+function coerce(t, x) {
+  if (x && typeof x === 'object' && Object.prototype.hasOwnProperty.call(x, 'type')) {
+    if (x.type !== t) return {
+      ok: false
+    };
+    x = x.value;
+  }
+  if (t === 'bool') return typeof x === 'boolean' ? { ok: true, value: x } : { ok: false };
+  if (t === 'int') return Number.isSafeInteger(x) ? { ok: true, value: x } : { ok: false };
+  if (t === 'real') return typeof x === 'number' && Number.isFinite(x) ? {
+    ok: true, value: Object.is(x, -0) ? 0 : x
+  } : {
+    ok: false
+  };
+  if (t === 'string') return typeof x === 'string' ? { ok: true, value: x } : { ok: false };
+  if (t === 'duration') return Number.isSafeInteger(x) && x >= 0 ? { ok: true, value: x } : { ok: false };
+  return own(ENUMS, t) && ENUMS[t].indexOf(x) >= 0 ? { ok: true, value: x } : { ok: false };
+}
+class WaveChangeMachineCore {
+  v = WaveChangeMachineCore.initialValues();
+  leaf = '';
+  time = 0;
+  timers = WaveChangeMachineCore.initialTimers();
+  status = 'NotStarted';
+  fired = [];
+  micro = 0;
+  static initialValues() { return { ["allowed"]: false }; }
+  static initialTimers() { return {  }; }
+  get state() { return this.leaf; }
+  isIn(path) { return this.leaf === path || this.leaf.startsWith(path + '.'); }
+  start(inputs = {}) {
+    if (!journalMap(inputs)) return this.reject('JOURNAL_VALUE');
+    return this.tx(() => {
+      this.v = WaveChangeMachineCore.initialValues();
+      this.timers = WaveChangeMachineCore.initialTimers();
+      this.time = 0;
+      const c = this.applyInputs(inputs);
+      if (c) return c;
+      let s = MODEL_INITIAL;
+      this.enter(s, {});
+      while (STATES[s].initial) {
+        s = STATES[s].initial;
+        this.enter(s, {});
+      } this.leaf = s;
+      this.auto();
+      this.checkInvariants();
+      return null;
+    }, true);
+  }
+  dispatch(ev, args = {}, inputs) {
+    if (typeof ev !== 'string' || !unicodeOk(ev) || !journalMap(args) || !journalMap(inputs)) return this.reject('JOURNAL_VALUE');
+    return this.tx(() => {
+    if (inputs != null) { const c = this.applyInputs(inputs); if (c) return c; }
+    if (args == null) args = {}; if (typeof args !== 'object' || Array.isArray(args)) return 'JOURNAL_VALUE';
+    if (!own(EVENTS, ev)) return 'EVENT_UNKNOWN'; const def = EVENTS[ev];
+    for (const [p] of def) if (!Object.prototype.hasOwnProperty.call(args, p)) return 'EVENT_ARGUMENT_MISSING';
+    for (const k of Object.keys(args)) if (!def.some((d) => d[0] === k)) return 'EVENT_ARGUMENT_EXTRA';
+    const a = Object.create(null);
+    for (const [p, t] of def) {
+      const c = coerce(t, args[p]);
+      if (!c.ok) return 'EVENT_ARGUMENT_TYPE';
+      a[p] = c.value;
+    }
+    const t = this.resolve('event', ev, a);
+    if (typeof t === 'string') return t;
+    if (!t) return 'EVENT_UNHANDLED';
+    this.exec(t, a); this.auto(); this.checkInvariants(); return null; }); }
+  setInputs(inputs) {
+    if (!journalMap(inputs)) return this.reject('JOURNAL_VALUE');
+    return this.tx(() => {
+      const c = this.applyInputs(inputs);
+      if (c) return c;
+      this.auto();
+      this.checkInvariants();
+      return null;
+    });
+  }
+  advance(us) { if (!journalOk(us)) return this.reject('JOURNAL_VALUE'); return this.tx(() => {
+    const c = coerce('duration', us);
+    if (!c.ok) return 'TYPE_MISMATCH';
+    const target = this.time + c.value;
+    if (target > DPP_SAFE) dppFail('EVAL_OVERFLOW', 'logical time out of range');
+    for (;;) { let due = null;
+      for (const n of Object.keys(this.timers)) {
+        const x = this.timers[n];
+        if (x.running && x.deadline <= target && (!due || x.deadline < due[1].deadline || (x.deadline === due[1].deadline && n < due[0]))) due = [n,
+        x];
+      }
+      if (!due) break; this.time = due[1].deadline; this.timers[due[0]] = { running: false, deadline: 0 };
+      const t = this.resolve('timeout', due[0], {});
+      if (!t || typeof t === 'string') throw new DppError('EVENT_UNHANDLED', 'no transition handles timeout(' + due[0] + ')');
+      this.exec(t, {}); this.auto(); }
+    this.time = target; this.auto(); this.checkInvariants(); return null; }); }
+  send_SAMPLE(p_sameState, p_sameValue, p_sameLabel) {
+    return this.dispatch("SAMPLE", {
+      ["sameState"]: p_sameState, ["sameValue"]: p_sameValue, ["sameLabel"]: p_sameLabel
+    });
+  }
+  startTimer(name, us) {
+    const dl = this.time + us;
+    if (dl > DPP_SAFE) dppFail('EVAL_OVERFLOW', 'timer deadline out of range');
+    this.timers[name] = {
+      running: true, deadline: dl
+    };
+  }
+  cancelTimer(name) { this.timers[name] = { running: false, deadline: 0 }; }
+  save() { return JSON.stringify([this.v, this.leaf, this.time, this.timers]); }
+  restore(s) {
+    const x = JSON.parse(s);
+    this.v = x[0];
+    this.leaf = x[1];
+    this.time = x[2];
+    this.timers = x[3];
+  }
+  reject(code) { return { ok: false, rejected: true, code, state: this.leaf, fired: [] }; } // V53 rejects malformed wire values before checking the engine state
+  tx(fn, isStart = false) {
+    if (!isStart && this.status === 'ErrorLock') return {
+      ok: false, rejected: true, code: 'ENGINE_ERROR_LOCK', state: this.leaf, fired: []
+    };
+    if (!isStart && this.status !== 'Idle') return {
+      ok: false, rejected: true, code: 'ENGINE_NOT_STARTED', state: this.leaf, fired: []
+    };
+    const saved = this.save(); this.fired = []; this.micro = 0;
+    try {
+      const code = fn();
+      if (code) {
+        this.restore(saved);
+        return {
+          ok: false, rejected: true, code, state: this.leaf, fired: []
+        };
+      } this.status = 'Idle';
+      return {
+        ok: true, code: 'OK', state: this.leaf, fired: this.fired.slice()
+      };
+    }
+    catch (e) {
+      this.restore(saved);
+      if (!(e instanceof DppError)) throw e;
+      this.status = 'ErrorLock';
+      return {
+        ok: false, error: true, code: e.code, message: e.message, state: this.leaf, fired: []
+      };
+    }
+  }
+  applyInputs(p) {
+    if (p == null) return null;
+    if (typeof p !== 'object' || Array.isArray(p)) return 'JOURNAL_VALUE';
+    for (const k of Object.keys(p)) {
+      if (!own(INPUT_TYPES, k)) return 'TYPE_NOT_ASSIGNABLE';
+      const t = INPUT_TYPES[k];
+      const c = coerce(t, p[k]);
+      if (!c.ok) return 'TYPE_MISMATCH';
+      (this.v)[k] = c.value;
+    } return null;
+  }
+  srcMatch(t) {
+    return t.srcKind === 0 || (t.srcKind === 1 ? this.leaf.startsWith(t.src + '.') : (this.leaf === t.src || this.leaf.startsWith(t.src + '.')));
+  }
+  resolve(kind, name, a) {
+    const c = TRANSITIONS.filter((t) => t.trig === kind && (kind === 'auto' || t.on === name) && this.srcMatch(t));
+    if (!c.length) return kind === 'event' ? 'EVENT_UNHANDLED' : null;
+    const en = []; let bad = null;
+    for (const t of c) {
+      try {
+        if (!t.guard || t.guard(this, a)) en.push(t);
+      } catch (e) {
+        bad = bad || e;
+      }
+    }
+    if (bad) throw new DppError('GUARD_EVALUATION_ERROR', String(bad && bad.message || bad));
+    if (!en.length) return kind === 'event' ? 'EVENT_GUARD_REJECTED' : null;
+    en.sort((x, y) => cmp(y, x)); const tied = en.filter((t) => cmp(t, en[0]) === 0);
+    if (tied.length > 1) throw new DppError('TRANSITION_AMBIGUOUS', 'ambiguous transitions: ' + tied.map((t) => t.id).sort().join(', '));
+    return en[0]; }
+  exec(t, a) {
+    if (++this.micro > MICROSTEP_LIMIT) throw new DppError('RESOURCE_MICROSTEPS', 'too many transitions in one operation');
+    if (t.internal) { if (t.action) t.action(this, a); } else {
+      const leafParts = this.leaf.split('.');
+      const srcParts = t.srcKind === 2 ? t.src.split('.') : leafParts;
+      const tgt = t.target.split('.');
+      let common = 0;
+      while (common < srcParts.length && common < tgt.length && srcParts[common] === tgt[common]) common++;
+      if (common === srcParts.length) common--;
+      const b = Math.max(0, common);
+      for (let d = leafParts.length; d > b; d--) this.exit(leafParts.slice(0, d).join('.'), a);
+      if (t.action) t.action(this, a);
+      for (let d = b + 1; d <= tgt.length; d++) this.enter(tgt.slice(0, d).join('.'), a);
+      let s = t.target;
+      while (STATES[s].initial) {
+        s = STATES[s].initial;
+        this.enter(s, a);
+      } this.leaf = s;
+      }
+    this.fired.push(t.id); }
+  enter(n, a) { const s = STATES[n]; if (s.entry) s.entry(this, a); }
+  exit(n, a) {
+    const s = STATES[n];
+    if (s.exit) s.exit(this, a);
+    for (const k of Object.keys(this.timers)) if (k.startsWith(n + '.')) this.timers[k] = {
+      running: false, deadline: 0
+    };
+  }
+  auto() {
+    const seen = new Set([this.save()]);
+    for (;;) {
+      const t = this.resolve('auto', '', {});
+      if (!t || typeof t === 'string') return;
+      this.exec(t, {});
+      const k = this.save();
+      if (seen.has(k)) throw new DppError('NON_PROGRESS_LOOP', 'auto transitions returned to an earlier state');
+      seen.add(k);
+    }
+  }
+  checkInvariants() {
+    const parts = this.leaf.split('.');
+    for (let i = 1; i <= parts.length; i++) {
+      const n = parts.slice(0, i).join('.');
+      const s = STATES[n];
+      if (!s.inv) continue;
+      let ok;
+      try {
+        ok = s.inv(this);
+      } catch (e) {
+        throw new DppError('INVARIANT_EVALUATION_ERROR', n + ': ' + (e && e.message));
+      } if (!ok) throw new DppError('INVARIANT_FALSE', n + ' invariant is false');
+    }
+  }
+}
+
+// Only the public facade is exported. Snapshots never alias live state.
+class SmlPublicMachine {
+  #machine = new WaveChangeMachineCore();
+  get v() { return Object.freeze({ ...this.#machine.v }); }
+  get timers() {
+    return Object.freeze(Object.fromEntries(Object.entries(this.#machine.timers).map(([k,
+    t]) => [k, Object.freeze({
+      ...t
+    })])));
+  }
+  get fired() { return Object.freeze([...this.#machine.fired]); }
+  get state() { return this.#machine.state; }
+  get leaf() { return this.#machine.leaf; }
+  get time() { return this.#machine.time; }
+  get status() { return this.#machine.status; }
+  static initialValues() { return WaveChangeMachineCore.initialValues(); }
+  static initialTimers() { return WaveChangeMachineCore.initialTimers(); }
+  /** Read model inputs, then publish the committed values and operation result. */
+  poll(sample, publish) {
+    const result = this.setInputs(sample());
+    publish(this.v, result);
+    return result;
+  }
+  /** isIn operation on the model. @returns {ReturnType<WaveChangeMachineCore["isIn"]>} */
+  isIn(...args) { return this.#machine.isIn(...args); }
+  /** start operation on the model. @returns {ReturnType<WaveChangeMachineCore["start"]>} */
+  start(...args) { return this.#machine.start(...args); }
+  /** dispatch operation on the model. @returns {ReturnType<WaveChangeMachineCore["dispatch"]>} */
+  dispatch(...args) { return this.#machine.dispatch(...args); }
+  /** setInputs operation on the model. @returns {ReturnType<WaveChangeMachineCore["setInputs"]>} */
+  setInputs(...args) { return this.#machine.setInputs(...args); }
+  /** advance operation on the model. @returns {ReturnType<WaveChangeMachineCore["advance"]>} */
+  advance(...args) { return this.#machine.advance(...args); }
+  /** Dispatch SAMPLE.
+   * @param {boolean} p_sameState
+   * @param {boolean} p_sameValue
+   * @param {boolean} p_sameLabel
+   * @returns {{ok: boolean, code: string, state: string, fired: string[]}}
+   */
+  send_SAMPLE(p_sameState, p_sameValue, p_sameLabel) {
+    return this.#machine.send_SAMPLE(p_sameState, p_sameValue, p_sameLabel);
+  }
+}
+module.exports = {WaveChangeMachine:SmlPublicMachine};
+
+  },
+  "src/generated/crossing_coverage/CrossingCoverageMachine.cjs": function(require, module, exports) {
+// SML CrossingCoverage | javascript
+// Generated by State Model Lab codegen (DPP API 1.0.0) from model CrossingCoverage — V53 v53-1.0. Regenerate instead of editing. Times are microseconds.
+class DppError extends Error { constructor(code, message) { super(message); this.code = code; } }
+const DPP_SAFE = 9007199254740991;
+const dppFail = (c, msg) => { throw new DppError(c, msg); };
+const dppI = (x) => (x > DPP_SAFE || x < -DPP_SAFE ? dppFail('EVAL_OVERFLOW', 'int result out of range') : (x === 0 ? 0 : x));
+const dppD = (x) => (x < 0 ? dppFail('EVAL_NEGATIVE_DURATION', 'duration became negative') : x > DPP_SAFE ? dppFail('EVAL_OVERFLOW',
+'duration out of range') : x);
+const dppR = (x) => (Number.isFinite(x) ? (x === 0 ? 0 : x) : dppFail('EVAL_NON_FINITE',
+'real result is not finite'));
+const dppAddI = (x, y) => dppI(x + y);
+const dppSubI = (x, y) => dppI(x - y);
+const dppMulI = (x, y) => dppI(x * y);
+const dppNegI = (x) => dppI(-x);
+const dppModI = (x, y) => (y === 0 ? dppFail('EVAL_DIV_ZERO', 'modulo by zero') : dppI(x % y));
+const dppDivI = (x, y) => dppFail('TYPE_OPERATOR_UNSUPPORTED', 'int / int');
+const dppAddD = (x, y) => dppD(x + y);
+const dppSubD = (x, y) => dppD(x - y);
+const dppMulD = (x, y) => dppFail('TYPE_OPERATOR_UNSUPPORTED', 'operator not defined for this type');
+const dppDivD = (x, y) => dppFail('TYPE_OPERATOR_UNSUPPORTED', 'operator not defined for this type');
+const dppModD = (x, y) => dppFail('TYPE_OPERATOR_UNSUPPORTED', 'operator not defined for this type');
+const dppModR = (x, y) => dppFail('TYPE_OPERATOR_UNSUPPORTED', 'operator not defined for this type');
+const dppAddR = (x, y) => dppR(x + y);
+const dppSubR = (x, y) => dppR(x - y);
+const dppMulR = (x, y) => dppR(x * y);
+const dppNegR = (x) => dppR(-x);
+const dppDivR = (x, y) => (y === 0 ? dppFail('EVAL_DIV_ZERO', 'division by zero') : dppR(x / y));
+const dppToReal = (x) => dppR(x);
+const dppAbsI = (x) => dppI(Math.abs(x));
+const dppAbsR = (x) => dppR(Math.abs(x));
+const dppMinI = (x, y) => dppI(Math.min(x, y));
+const dppMaxI = (x, y) => dppI(Math.max(x, y));
+const dppMinR = (x, y) => dppR(Math.min(x, y));
+const dppMaxR = (x, y) => dppR(Math.max(x, y));
+const dppFloor = (x) => dppI(Math.floor(x));
+const dppCeil = (x) => dppI(Math.ceil(x));
+const dppRound = (x) => dppI(Math.abs(x - Math.trunc(x)) >= 0.5 ? Math.trunc(x) + Math.sign(x) : Math.trunc(x));
+const dppSqrt = (x) => (x < 0 ? dppFail('EVAL_DOMAIN', 'sqrt of a negative number') : dppR(Math.sqrt(x)));
+const dppPow = (x, y) => ((x === 0 && y < 0) || (x < 0 && !Number.isInteger(y)) ? dppFail('EVAL_DOMAIN',
+'pow domain error') : dppR(Math.pow(x, y)));
+const dppSin = (x) => dppR(Math.sin(x));
+const dppCos = (x) => dppR(Math.cos(x));
+const dppTan = (x) => dppR(Math.tan(x));
+const dppFailI = (c) => dppFail(c, 'value out of range');
+const dppFailR = dppFailI;
+const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+const MODEL_INITIAL = "Initial";
+const MICROSTEP_LIMIT = 1000;
+const ENUMS = {  };
+const INPUT_TYPES = {  };
+const EVENTS = { ["STEP"]: [["complete","bool"]] };
+const STATES = {
+  ["Initial"]: { parent: null, initial: null, inv: (m) => (!m.v["allowed"]) },
+  ["Lost"]: { parent: null, initial: null, inv: (m) => (!m.v["allowed"]) },
+  ["Selected"]: { parent: null, initial: null, inv: (m) => m.v["allowed"] },
+};
+const TRANSITIONS = [
+  // transition  Gap0  Initial -> Lost  [definition]
+  {
+    id: "Gap0", srcKind: 2, src: "Initial", trig: "event", on: "STEP", internal: false,
+    target: "Lost", pri: 1, depth: 1, exact: 1, guard: (m, a) => (!a["complete"]),
+    action: (m, a) => {
+      m.v["allowed"] = false;
+    }
+  },
+  // transition  Gap1  Selected -> Lost  [definition]
+  {
+    id: "Gap1", srcKind: 2, src: "Selected", trig: "event", on: "STEP", internal: false,
+    target: "Lost", pri: 1, depth: 1, exact: 1, guard: (m, a) => (!a["complete"]),
+    action: (m, a) => {
+      m.v["allowed"] = false;
+    }
+  },
+  // transition  Match0  Initial -> Selected  [definition]
+  {
+    id: "Match0", srcKind: 2, src: "Initial", trig: "event", on: "STEP", internal: false,
+    target: "Selected", pri: 1, depth: 1, exact: 1, guard: (m, a) => a["complete"],
+    action: (m, a) => {
+      m.v["allowed"] = true;
+    }
+  },
+  // transition  Match1  Selected -> Selected  [definition]
+  {
+    id: "Match1", srcKind: 2, src: "Selected", trig: "event", on: "STEP", internal: false,
+    target: "Selected", pri: 1, depth: 1, exact: 1, guard: (m, a) => a["complete"],
+    action: (m, a) => {
+      m.v["allowed"] = true;
+    }
+  },
+  // transition  Sticky  Lost -> Lost  [definition]
+  {
+    id: "Sticky", srcKind: 2, src: "Lost", trig: "event", on: "STEP", internal: false,
+    target: "Lost", pri: 1, depth: 1, exact: 1, action: (m, a) => {
+      m.v["allowed"] = false;
+    }
+  },
+];
+const cmp = (x, y) => (x.pri - y.pri) || (x.depth - y.depth) || (x.exact - y.exact);
+// V53 journal value check (wire format): raw bool/string/finite number, or exactly {type, value} with a well-formed value
+function unicodeOk(x) {
+  for (let i=0;i<x.length;i++) {
+    const c=x.charCodeAt(i);
+    if (c>=55296 && c<=56319) {
+      const d=x.charCodeAt(++i);
+      if (!(d>=56320 && d<=57343)) return false;
+    } else if(c>=56320 && c<=57343) return false;
+  } return true;
+}
+function journalOk(x) {
+  if (typeof x === 'boolean') return true;
+  if (typeof x === 'string') return unicodeOk(x);
+  if (typeof x === 'number') return Number.isFinite(x);
+  if (!x || Object.prototype.toString.call(x) !== '[object Object]') return false;
+  const ks = Object.keys(x);
+  if (ks.length !== 2 || !own(x, 'type') || !own(x, 'value')) return false;
+  const t = x.type, v = x.value;
+  if (typeof t !== 'string' || !t || !unicodeOk(t)) return false;
+  if (t === 'bool') return typeof v === 'boolean';
+  if (t === 'int' || t === 'duration') return Number.isSafeInteger(v) && (t !== 'duration' || v >= 0);
+  if (t === 'real') return typeof v === 'number' && Number.isFinite(v);
+  return typeof v === 'string' && unicodeOk(v);
+  }
+function journalMap(m) {
+  if (m == null) return true;
+  if (Object.prototype.toString.call(m) !== '[object Object]') return false;
+  for (const k of Object.keys(m)) if (!unicodeOk(k) || !journalOk(m[k])) return false;
+  return true;
+}
+function coerce(t, x) {
+  if (x && typeof x === 'object' && Object.prototype.hasOwnProperty.call(x, 'type')) {
+    if (x.type !== t) return {
+      ok: false
+    };
+    x = x.value;
+  }
+  if (t === 'bool') return typeof x === 'boolean' ? { ok: true, value: x } : { ok: false };
+  if (t === 'int') return Number.isSafeInteger(x) ? { ok: true, value: x } : { ok: false };
+  if (t === 'real') return typeof x === 'number' && Number.isFinite(x) ? {
+    ok: true, value: Object.is(x, -0) ? 0 : x
+  } : {
+    ok: false
+  };
+  if (t === 'string') return typeof x === 'string' ? { ok: true, value: x } : { ok: false };
+  if (t === 'duration') return Number.isSafeInteger(x) && x >= 0 ? { ok: true, value: x } : { ok: false };
+  return own(ENUMS, t) && ENUMS[t].indexOf(x) >= 0 ? { ok: true, value: x } : { ok: false };
+}
+class CrossingCoverageMachineCore {
+  v = CrossingCoverageMachineCore.initialValues();
+  leaf = '';
+  time = 0;
+  timers = CrossingCoverageMachineCore.initialTimers();
+  status = 'NotStarted';
+  fired = [];
+  micro = 0;
+  static initialValues() { return { ["allowed"]: false }; }
+  static initialTimers() { return {  }; }
+  get state() { return this.leaf; }
+  isIn(path) { return this.leaf === path || this.leaf.startsWith(path + '.'); }
+  start(inputs = {}) {
+    if (!journalMap(inputs)) return this.reject('JOURNAL_VALUE');
+    return this.tx(() => {
+      this.v = CrossingCoverageMachineCore.initialValues();
+      this.timers = CrossingCoverageMachineCore.initialTimers();
+      this.time = 0;
+      const c = this.applyInputs(inputs);
+      if (c) return c;
+      let s = MODEL_INITIAL;
+      this.enter(s, {});
+      while (STATES[s].initial) {
+        s = STATES[s].initial;
+        this.enter(s, {});
+      } this.leaf = s;
+      this.auto();
+      this.checkInvariants();
+      return null;
+    }, true);
+  }
+  dispatch(ev, args = {}, inputs) {
+    if (typeof ev !== 'string' || !unicodeOk(ev) || !journalMap(args) || !journalMap(inputs)) return this.reject('JOURNAL_VALUE');
+    return this.tx(() => {
+    if (inputs != null) { const c = this.applyInputs(inputs); if (c) return c; }
+    if (args == null) args = {}; if (typeof args !== 'object' || Array.isArray(args)) return 'JOURNAL_VALUE';
+    if (!own(EVENTS, ev)) return 'EVENT_UNKNOWN'; const def = EVENTS[ev];
+    for (const [p] of def) if (!Object.prototype.hasOwnProperty.call(args, p)) return 'EVENT_ARGUMENT_MISSING';
+    for (const k of Object.keys(args)) if (!def.some((d) => d[0] === k)) return 'EVENT_ARGUMENT_EXTRA';
+    const a = Object.create(null);
+    for (const [p, t] of def) {
+      const c = coerce(t, args[p]);
+      if (!c.ok) return 'EVENT_ARGUMENT_TYPE';
+      a[p] = c.value;
+    }
+    const t = this.resolve('event', ev, a);
+    if (typeof t === 'string') return t;
+    if (!t) return 'EVENT_UNHANDLED';
+    this.exec(t, a); this.auto(); this.checkInvariants(); return null; }); }
+  setInputs(inputs) {
+    if (!journalMap(inputs)) return this.reject('JOURNAL_VALUE');
+    return this.tx(() => {
+      const c = this.applyInputs(inputs);
+      if (c) return c;
+      this.auto();
+      this.checkInvariants();
+      return null;
+    });
+  }
+  advance(us) { if (!journalOk(us)) return this.reject('JOURNAL_VALUE'); return this.tx(() => {
+    const c = coerce('duration', us);
+    if (!c.ok) return 'TYPE_MISMATCH';
+    const target = this.time + c.value;
+    if (target > DPP_SAFE) dppFail('EVAL_OVERFLOW', 'logical time out of range');
+    for (;;) { let due = null;
+      for (const n of Object.keys(this.timers)) {
+        const x = this.timers[n];
+        if (x.running && x.deadline <= target && (!due || x.deadline < due[1].deadline || (x.deadline === due[1].deadline && n < due[0]))) due = [n,
+        x];
+      }
+      if (!due) break; this.time = due[1].deadline; this.timers[due[0]] = { running: false, deadline: 0 };
+      const t = this.resolve('timeout', due[0], {});
+      if (!t || typeof t === 'string') throw new DppError('EVENT_UNHANDLED', 'no transition handles timeout(' + due[0] + ')');
+      this.exec(t, {}); this.auto(); }
+    this.time = target; this.auto(); this.checkInvariants(); return null; }); }
+  send_STEP(p_complete) { return this.dispatch("STEP", { ["complete"]: p_complete }); }
+  startTimer(name, us) {
+    const dl = this.time + us;
+    if (dl > DPP_SAFE) dppFail('EVAL_OVERFLOW', 'timer deadline out of range');
+    this.timers[name] = {
+      running: true, deadline: dl
+    };
+  }
+  cancelTimer(name) { this.timers[name] = { running: false, deadline: 0 }; }
+  save() { return JSON.stringify([this.v, this.leaf, this.time, this.timers]); }
+  restore(s) {
+    const x = JSON.parse(s);
+    this.v = x[0];
+    this.leaf = x[1];
+    this.time = x[2];
+    this.timers = x[3];
+  }
+  reject(code) { return { ok: false, rejected: true, code, state: this.leaf, fired: [] }; } // V53 rejects malformed wire values before checking the engine state
+  tx(fn, isStart = false) {
+    if (!isStart && this.status === 'ErrorLock') return {
+      ok: false, rejected: true, code: 'ENGINE_ERROR_LOCK', state: this.leaf, fired: []
+    };
+    if (!isStart && this.status !== 'Idle') return {
+      ok: false, rejected: true, code: 'ENGINE_NOT_STARTED', state: this.leaf, fired: []
+    };
+    const saved = this.save(); this.fired = []; this.micro = 0;
+    try {
+      const code = fn();
+      if (code) {
+        this.restore(saved);
+        return {
+          ok: false, rejected: true, code, state: this.leaf, fired: []
+        };
+      } this.status = 'Idle';
+      return {
+        ok: true, code: 'OK', state: this.leaf, fired: this.fired.slice()
+      };
+    }
+    catch (e) {
+      this.restore(saved);
+      if (!(e instanceof DppError)) throw e;
+      this.status = 'ErrorLock';
+      return {
+        ok: false, error: true, code: e.code, message: e.message, state: this.leaf, fired: []
+      };
+    }
+  }
+  applyInputs(p) {
+    if (p == null) return null;
+    if (typeof p !== 'object' || Array.isArray(p)) return 'JOURNAL_VALUE';
+    for (const k of Object.keys(p)) {
+      if (!own(INPUT_TYPES, k)) return 'TYPE_NOT_ASSIGNABLE';
+      const t = INPUT_TYPES[k];
+      const c = coerce(t, p[k]);
+      if (!c.ok) return 'TYPE_MISMATCH';
+      (this.v)[k] = c.value;
+    } return null;
+  }
+  srcMatch(t) {
+    return t.srcKind === 0 || (t.srcKind === 1 ? this.leaf.startsWith(t.src + '.') : (this.leaf === t.src || this.leaf.startsWith(t.src + '.')));
+  }
+  resolve(kind, name, a) {
+    const c = TRANSITIONS.filter((t) => t.trig === kind && (kind === 'auto' || t.on === name) && this.srcMatch(t));
+    if (!c.length) return kind === 'event' ? 'EVENT_UNHANDLED' : null;
+    const en = []; let bad = null;
+    for (const t of c) {
+      try {
+        if (!t.guard || t.guard(this, a)) en.push(t);
+      } catch (e) {
+        bad = bad || e;
+      }
+    }
+    if (bad) throw new DppError('GUARD_EVALUATION_ERROR', String(bad && bad.message || bad));
+    if (!en.length) return kind === 'event' ? 'EVENT_GUARD_REJECTED' : null;
+    en.sort((x, y) => cmp(y, x)); const tied = en.filter((t) => cmp(t, en[0]) === 0);
+    if (tied.length > 1) throw new DppError('TRANSITION_AMBIGUOUS', 'ambiguous transitions: ' + tied.map((t) => t.id).sort().join(', '));
+    return en[0]; }
+  exec(t, a) {
+    if (++this.micro > MICROSTEP_LIMIT) throw new DppError('RESOURCE_MICROSTEPS', 'too many transitions in one operation');
+    if (t.internal) { if (t.action) t.action(this, a); } else {
+      const leafParts = this.leaf.split('.');
+      const srcParts = t.srcKind === 2 ? t.src.split('.') : leafParts;
+      const tgt = t.target.split('.');
+      let common = 0;
+      while (common < srcParts.length && common < tgt.length && srcParts[common] === tgt[common]) common++;
+      if (common === srcParts.length) common--;
+      const b = Math.max(0, common);
+      for (let d = leafParts.length; d > b; d--) this.exit(leafParts.slice(0, d).join('.'), a);
+      if (t.action) t.action(this, a);
+      for (let d = b + 1; d <= tgt.length; d++) this.enter(tgt.slice(0, d).join('.'), a);
+      let s = t.target;
+      while (STATES[s].initial) {
+        s = STATES[s].initial;
+        this.enter(s, a);
+      } this.leaf = s;
+      }
+    this.fired.push(t.id); }
+  enter(n, a) { const s = STATES[n]; if (s.entry) s.entry(this, a); }
+  exit(n, a) {
+    const s = STATES[n];
+    if (s.exit) s.exit(this, a);
+    for (const k of Object.keys(this.timers)) if (k.startsWith(n + '.')) this.timers[k] = {
+      running: false, deadline: 0
+    };
+  }
+  auto() {
+    const seen = new Set([this.save()]);
+    for (;;) {
+      const t = this.resolve('auto', '', {});
+      if (!t || typeof t === 'string') return;
+      this.exec(t, {});
+      const k = this.save();
+      if (seen.has(k)) throw new DppError('NON_PROGRESS_LOOP', 'auto transitions returned to an earlier state');
+      seen.add(k);
+    }
+  }
+  checkInvariants() {
+    const parts = this.leaf.split('.');
+    for (let i = 1; i <= parts.length; i++) {
+      const n = parts.slice(0, i).join('.');
+      const s = STATES[n];
+      if (!s.inv) continue;
+      let ok;
+      try {
+        ok = s.inv(this);
+      } catch (e) {
+        throw new DppError('INVARIANT_EVALUATION_ERROR', n + ': ' + (e && e.message));
+      } if (!ok) throw new DppError('INVARIANT_FALSE', n + ' invariant is false');
+    }
+  }
+}
+
+// Only the public facade is exported. Snapshots never alias live state.
+class SmlPublicMachine {
+  #machine = new CrossingCoverageMachineCore();
+  get v() { return Object.freeze({ ...this.#machine.v }); }
+  get timers() {
+    return Object.freeze(Object.fromEntries(Object.entries(this.#machine.timers).map(([k,
+    t]) => [k, Object.freeze({
+      ...t
+    })])));
+  }
+  get fired() { return Object.freeze([...this.#machine.fired]); }
+  get state() { return this.#machine.state; }
+  get leaf() { return this.#machine.leaf; }
+  get time() { return this.#machine.time; }
+  get status() { return this.#machine.status; }
+  static initialValues() { return CrossingCoverageMachineCore.initialValues(); }
+  static initialTimers() { return CrossingCoverageMachineCore.initialTimers(); }
+  /** Read model inputs, then publish the committed values and operation result. */
+  poll(sample, publish) {
+    const result = this.setInputs(sample());
+    publish(this.v, result);
+    return result;
+  }
+  /** isIn operation on the model. @returns {ReturnType<CrossingCoverageMachineCore["isIn"]>} */
+  isIn(...args) { return this.#machine.isIn(...args); }
+  /** start operation on the model. @returns {ReturnType<CrossingCoverageMachineCore["start"]>} */
+  start(...args) { return this.#machine.start(...args); }
+  /** dispatch operation on the model. @returns {ReturnType<CrossingCoverageMachineCore["dispatch"]>} */
+  dispatch(...args) { return this.#machine.dispatch(...args); }
+  /** setInputs operation on the model. @returns {ReturnType<CrossingCoverageMachineCore["setInputs"]>} */
+  setInputs(...args) { return this.#machine.setInputs(...args); }
+  /** advance operation on the model. @returns {ReturnType<CrossingCoverageMachineCore["advance"]>} */
+  advance(...args) { return this.#machine.advance(...args); }
+  /** Dispatch STEP.
+   * @param {boolean} p_complete
+   * @returns {{ok: boolean, code: string, state: string, fired: string[]}}
+   */
+  send_STEP(p_complete) { return this.#machine.send_STEP(p_complete); }
+}
+module.exports = {CrossingCoverageMachine:SmlPublicMachine};
+
+  },
+  "src/generated/proof_coverage/ProofCoverageMachine.cjs": function(require, module, exports) {
+// SML ProofCoverage | javascript
+// Generated by State Model Lab codegen (DPP API 1.0.0) from model ProofCoverage — V53 v53-1.0. Regenerate instead of editing. Times are microseconds.
+class DppError extends Error { constructor(code, message) { super(message); this.code = code; } }
+const DPP_SAFE = 9007199254740991;
+const dppFail = (c, msg) => { throw new DppError(c, msg); };
+const dppI = (x) => (x > DPP_SAFE || x < -DPP_SAFE ? dppFail('EVAL_OVERFLOW', 'int result out of range') : (x === 0 ? 0 : x));
+const dppD = (x) => (x < 0 ? dppFail('EVAL_NEGATIVE_DURATION', 'duration became negative') : x > DPP_SAFE ? dppFail('EVAL_OVERFLOW',
+'duration out of range') : x);
+const dppR = (x) => (Number.isFinite(x) ? (x === 0 ? 0 : x) : dppFail('EVAL_NON_FINITE',
+'real result is not finite'));
+const dppAddI = (x, y) => dppI(x + y);
+const dppSubI = (x, y) => dppI(x - y);
+const dppMulI = (x, y) => dppI(x * y);
+const dppNegI = (x) => dppI(-x);
+const dppModI = (x, y) => (y === 0 ? dppFail('EVAL_DIV_ZERO', 'modulo by zero') : dppI(x % y));
+const dppDivI = (x, y) => dppFail('TYPE_OPERATOR_UNSUPPORTED', 'int / int');
+const dppAddD = (x, y) => dppD(x + y);
+const dppSubD = (x, y) => dppD(x - y);
+const dppMulD = (x, y) => dppFail('TYPE_OPERATOR_UNSUPPORTED', 'operator not defined for this type');
+const dppDivD = (x, y) => dppFail('TYPE_OPERATOR_UNSUPPORTED', 'operator not defined for this type');
+const dppModD = (x, y) => dppFail('TYPE_OPERATOR_UNSUPPORTED', 'operator not defined for this type');
+const dppModR = (x, y) => dppFail('TYPE_OPERATOR_UNSUPPORTED', 'operator not defined for this type');
+const dppAddR = (x, y) => dppR(x + y);
+const dppSubR = (x, y) => dppR(x - y);
+const dppMulR = (x, y) => dppR(x * y);
+const dppNegR = (x) => dppR(-x);
+const dppDivR = (x, y) => (y === 0 ? dppFail('EVAL_DIV_ZERO', 'division by zero') : dppR(x / y));
+const dppToReal = (x) => dppR(x);
+const dppAbsI = (x) => dppI(Math.abs(x));
+const dppAbsR = (x) => dppR(Math.abs(x));
+const dppMinI = (x, y) => dppI(Math.min(x, y));
+const dppMaxI = (x, y) => dppI(Math.max(x, y));
+const dppMinR = (x, y) => dppR(Math.min(x, y));
+const dppMaxR = (x, y) => dppR(Math.max(x, y));
+const dppFloor = (x) => dppI(Math.floor(x));
+const dppCeil = (x) => dppI(Math.ceil(x));
+const dppRound = (x) => dppI(Math.abs(x - Math.trunc(x)) >= 0.5 ? Math.trunc(x) + Math.sign(x) : Math.trunc(x));
+const dppSqrt = (x) => (x < 0 ? dppFail('EVAL_DOMAIN', 'sqrt of a negative number') : dppR(Math.sqrt(x)));
+const dppPow = (x, y) => ((x === 0 && y < 0) || (x < 0 && !Number.isInteger(y)) ? dppFail('EVAL_DOMAIN',
+'pow domain error') : dppR(Math.pow(x, y)));
+const dppSin = (x) => dppR(Math.sin(x));
+const dppCos = (x) => dppR(Math.cos(x));
+const dppTan = (x) => dppR(Math.tan(x));
+const dppFailI = (c) => dppFail(c, 'value out of range');
+const dppFailR = dppFailI;
+const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+const MODEL_INITIAL = "Empty";
+const MICROSTEP_LIMIT = 1000;
+const ENUMS = {  };
+const INPUT_TYPES = {  };
+const EVENTS = { ["FAIL"]: [], ["FINISH"]: [], ["GAP"]: [], ["PASS"]: [] };
+const STATES = {
+  ["Blocked"]: { parent: null, initial: null, inv: (m) => (!m.v["allowed"]) },
+  ["Empty"]: { parent: null, initial: null, inv: (m) => (!m.v["allowed"]) },
+  ["Failed"]: { parent: null, initial: null, inv: (m) => (!m.v["allowed"]) },
+  ["Gap"]: { parent: null, initial: null, inv: (m) => (!m.v["allowed"]) },
+  ["Ready"]: { parent: null, initial: null, inv: (m) => (!m.v["allowed"]) },
+  ["Rejected"]: { parent: null, initial: null, inv: (m) => (!m.v["allowed"]) },
+  ["Selected"]: { parent: null, initial: null, inv: (m) => m.v["allowed"] },
+};
+const TRANSITIONS = [
+  // transition  End0  Empty -> Blocked  [definition]
+  {
+    id: "End0", srcKind: 2, src: "Empty", trig: "event", on: "FINISH", internal: false,
+    target: "Blocked", pri: 1, depth: 1, exact: 1, action: (m, a) => {
+      m.v["allowed"] = false;
+    }
+  },
+  // transition  End1  Ready -> Selected  [definition]
+  {
+    id: "End1", srcKind: 2, src: "Ready", trig: "event", on: "FINISH", internal: false,
+    target: "Selected", pri: 1, depth: 1, exact: 1, action: (m, a) => {
+      m.v["allowed"] = true;
+    }
+  },
+  // transition  End2  Gap -> Blocked  [definition]
+  {
+    id: "End2", srcKind: 2, src: "Gap", trig: "event", on: "FINISH", internal: false,
+    target: "Blocked", pri: 1, depth: 1, exact: 1, action: (m, a) => {
+      m.v["allowed"] = false;
+    }
+  },
+  // transition  End3  Failed -> Rejected  [definition]
+  {
+    id: "End3", srcKind: 2, src: "Failed", trig: "event", on: "FINISH", internal: false,
+    target: "Rejected", pri: 1, depth: 1, exact: 1, action: (m, a) => {
+      m.v["allowed"] = false;
+    }
+  },
+  // transition  Missing0  Empty -> Gap  [definition]
+  {
+    id: "Missing0", srcKind: 2, src: "Empty", trig: "event", on: "GAP", internal: false,
+    target: "Gap", pri: 1, depth: 1, exact: 1, action: (m, a) => {
+      m.v["allowed"] = false;
+    }
+  },
+  // transition  Missing1  Ready -> Gap  [definition]
+  {
+    id: "Missing1", srcKind: 2, src: "Ready", trig: "event", on: "GAP", internal: false,
+    target: "Gap", pri: 1, depth: 1, exact: 1, action: (m, a) => {
+      m.v["allowed"] = false;
+    }
+  },
+  // transition  Missing2  Gap -> Gap  [definition]
+  {
+    id: "Missing2", srcKind: 2, src: "Gap", trig: "event", on: "GAP", internal: false,
+    target: "Gap", pri: 1, depth: 1, exact: 1, action: (m, a) => {
+      m.v["allowed"] = false;
+    }
+  },
+  // transition  Missing3  Failed -> Failed  [definition]
+  {
+    id: "Missing3", srcKind: 2, src: "Failed", trig: "event", on: "GAP", internal: false,
+    target: "Failed", pri: 1, depth: 1, exact: 1, action: (m, a) => {
+      m.v["allowed"] = false;
+    }
+  },
+  // transition  Receive0  Empty -> Ready  [definition]
+  {
+    id: "Receive0", srcKind: 2, src: "Empty", trig: "event", on: "PASS", internal: false,
+    target: "Ready", pri: 1, depth: 1, exact: 1, action: (m, a) => {
+      m.v["allowed"] = false;
+    }
+  },
+  // transition  Receive1  Ready -> Ready  [definition]
+  {
+    id: "Receive1", srcKind: 2, src: "Ready", trig: "event", on: "PASS", internal: false,
+    target: "Ready", pri: 1, depth: 1, exact: 1, action: (m, a) => {
+      m.v["allowed"] = false;
+    }
+  },
+  // transition  Receive2  Gap -> Gap  [definition]
+  {
+    id: "Receive2", srcKind: 2, src: "Gap", trig: "event", on: "PASS", internal: false,
+    target: "Gap", pri: 1, depth: 1, exact: 1, action: (m, a) => {
+      m.v["allowed"] = false;
+    }
+  },
+  // transition  Receive3  Failed -> Failed  [definition]
+  {
+    id: "Receive3", srcKind: 2, src: "Failed", trig: "event", on: "PASS", internal: false,
+    target: "Failed", pri: 1, depth: 1, exact: 1, action: (m, a) => {
+      m.v["allowed"] = false;
+    }
+  },
+  // transition  Violation0  Empty -> Failed  [definition]
+  {
+    id: "Violation0", srcKind: 2, src: "Empty", trig: "event", on: "FAIL", internal: false,
+    target: "Failed", pri: 1, depth: 1, exact: 1, action: (m, a) => {
+      m.v["allowed"] = false;
+    }
+  },
+  // transition  Violation1  Ready -> Failed  [definition]
+  {
+    id: "Violation1", srcKind: 2, src: "Ready", trig: "event", on: "FAIL", internal: false,
+    target: "Failed", pri: 1, depth: 1, exact: 1, action: (m, a) => {
+      m.v["allowed"] = false;
+    }
+  },
+  // transition  Violation2  Gap -> Failed  [definition]
+  {
+    id: "Violation2", srcKind: 2, src: "Gap", trig: "event", on: "FAIL", internal: false,
+    target: "Failed", pri: 1, depth: 1, exact: 1, action: (m, a) => {
+      m.v["allowed"] = false;
+    }
+  },
+  // transition  Violation3  Failed -> Failed  [definition]
+  {
+    id: "Violation3", srcKind: 2, src: "Failed", trig: "event", on: "FAIL", internal: false,
+    target: "Failed", pri: 1, depth: 1, exact: 1, action: (m, a) => {
+      m.v["allowed"] = false;
+    }
+  },
+];
+const cmp = (x, y) => (x.pri - y.pri) || (x.depth - y.depth) || (x.exact - y.exact);
+// V53 journal value check (wire format): raw bool/string/finite number, or exactly {type, value} with a well-formed value
+function unicodeOk(x) {
+  for (let i=0;i<x.length;i++) {
+    const c=x.charCodeAt(i);
+    if (c>=55296 && c<=56319) {
+      const d=x.charCodeAt(++i);
+      if (!(d>=56320 && d<=57343)) return false;
+    } else if(c>=56320 && c<=57343) return false;
+  } return true;
+}
+function journalOk(x) {
+  if (typeof x === 'boolean') return true;
+  if (typeof x === 'string') return unicodeOk(x);
+  if (typeof x === 'number') return Number.isFinite(x);
+  if (!x || Object.prototype.toString.call(x) !== '[object Object]') return false;
+  const ks = Object.keys(x);
+  if (ks.length !== 2 || !own(x, 'type') || !own(x, 'value')) return false;
+  const t = x.type, v = x.value;
+  if (typeof t !== 'string' || !t || !unicodeOk(t)) return false;
+  if (t === 'bool') return typeof v === 'boolean';
+  if (t === 'int' || t === 'duration') return Number.isSafeInteger(v) && (t !== 'duration' || v >= 0);
+  if (t === 'real') return typeof v === 'number' && Number.isFinite(v);
+  return typeof v === 'string' && unicodeOk(v);
+  }
+function journalMap(m) {
+  if (m == null) return true;
+  if (Object.prototype.toString.call(m) !== '[object Object]') return false;
+  for (const k of Object.keys(m)) if (!unicodeOk(k) || !journalOk(m[k])) return false;
+  return true;
+}
+function coerce(t, x) {
+  if (x && typeof x === 'object' && Object.prototype.hasOwnProperty.call(x, 'type')) {
+    if (x.type !== t) return {
+      ok: false
+    };
+    x = x.value;
+  }
+  if (t === 'bool') return typeof x === 'boolean' ? { ok: true, value: x } : { ok: false };
+  if (t === 'int') return Number.isSafeInteger(x) ? { ok: true, value: x } : { ok: false };
+  if (t === 'real') return typeof x === 'number' && Number.isFinite(x) ? {
+    ok: true, value: Object.is(x, -0) ? 0 : x
+  } : {
+    ok: false
+  };
+  if (t === 'string') return typeof x === 'string' ? { ok: true, value: x } : { ok: false };
+  if (t === 'duration') return Number.isSafeInteger(x) && x >= 0 ? { ok: true, value: x } : { ok: false };
+  return own(ENUMS, t) && ENUMS[t].indexOf(x) >= 0 ? { ok: true, value: x } : { ok: false };
+}
+class ProofCoverageMachineCore {
+  v = ProofCoverageMachineCore.initialValues();
+  leaf = '';
+  time = 0;
+  timers = ProofCoverageMachineCore.initialTimers();
+  status = 'NotStarted';
+  fired = [];
+  micro = 0;
+  static initialValues() { return { ["allowed"]: false }; }
+  static initialTimers() { return {  }; }
+  get state() { return this.leaf; }
+  isIn(path) { return this.leaf === path || this.leaf.startsWith(path + '.'); }
+  start(inputs = {}) {
+    if (!journalMap(inputs)) return this.reject('JOURNAL_VALUE');
+    return this.tx(() => {
+      this.v = ProofCoverageMachineCore.initialValues();
+      this.timers = ProofCoverageMachineCore.initialTimers();
+      this.time = 0;
+      const c = this.applyInputs(inputs);
+      if (c) return c;
+      let s = MODEL_INITIAL;
+      this.enter(s, {});
+      while (STATES[s].initial) {
+        s = STATES[s].initial;
+        this.enter(s, {});
+      } this.leaf = s;
+      this.auto();
+      this.checkInvariants();
+      return null;
+    }, true);
+  }
+  dispatch(ev, args = {}, inputs) {
+    if (typeof ev !== 'string' || !unicodeOk(ev) || !journalMap(args) || !journalMap(inputs)) return this.reject('JOURNAL_VALUE');
+    return this.tx(() => {
+    if (inputs != null) { const c = this.applyInputs(inputs); if (c) return c; }
+    if (args == null) args = {}; if (typeof args !== 'object' || Array.isArray(args)) return 'JOURNAL_VALUE';
+    if (!own(EVENTS, ev)) return 'EVENT_UNKNOWN'; const def = EVENTS[ev];
+    for (const [p] of def) if (!Object.prototype.hasOwnProperty.call(args, p)) return 'EVENT_ARGUMENT_MISSING';
+    for (const k of Object.keys(args)) if (!def.some((d) => d[0] === k)) return 'EVENT_ARGUMENT_EXTRA';
+    const a = Object.create(null);
+    for (const [p, t] of def) {
+      const c = coerce(t, args[p]);
+      if (!c.ok) return 'EVENT_ARGUMENT_TYPE';
+      a[p] = c.value;
+    }
+    const t = this.resolve('event', ev, a);
+    if (typeof t === 'string') return t;
+    if (!t) return 'EVENT_UNHANDLED';
+    this.exec(t, a); this.auto(); this.checkInvariants(); return null; }); }
+  setInputs(inputs) {
+    if (!journalMap(inputs)) return this.reject('JOURNAL_VALUE');
+    return this.tx(() => {
+      const c = this.applyInputs(inputs);
+      if (c) return c;
+      this.auto();
+      this.checkInvariants();
+      return null;
+    });
+  }
+  advance(us) { if (!journalOk(us)) return this.reject('JOURNAL_VALUE'); return this.tx(() => {
+    const c = coerce('duration', us);
+    if (!c.ok) return 'TYPE_MISMATCH';
+    const target = this.time + c.value;
+    if (target > DPP_SAFE) dppFail('EVAL_OVERFLOW', 'logical time out of range');
+    for (;;) { let due = null;
+      for (const n of Object.keys(this.timers)) {
+        const x = this.timers[n];
+        if (x.running && x.deadline <= target && (!due || x.deadline < due[1].deadline || (x.deadline === due[1].deadline && n < due[0]))) due = [n,
+        x];
+      }
+      if (!due) break; this.time = due[1].deadline; this.timers[due[0]] = { running: false, deadline: 0 };
+      const t = this.resolve('timeout', due[0], {});
+      if (!t || typeof t === 'string') throw new DppError('EVENT_UNHANDLED', 'no transition handles timeout(' + due[0] + ')');
+      this.exec(t, {}); this.auto(); }
+    this.time = target; this.auto(); this.checkInvariants(); return null; }); }
+  send_FAIL() { return this.dispatch("FAIL", {  }); }
+  send_FINISH() { return this.dispatch("FINISH", {  }); }
+  send_GAP() { return this.dispatch("GAP", {  }); }
+  send_PASS() { return this.dispatch("PASS", {  }); }
+  startTimer(name, us) {
+    const dl = this.time + us;
+    if (dl > DPP_SAFE) dppFail('EVAL_OVERFLOW', 'timer deadline out of range');
+    this.timers[name] = {
+      running: true, deadline: dl
+    };
+  }
+  cancelTimer(name) { this.timers[name] = { running: false, deadline: 0 }; }
+  save() { return JSON.stringify([this.v, this.leaf, this.time, this.timers]); }
+  restore(s) {
+    const x = JSON.parse(s);
+    this.v = x[0];
+    this.leaf = x[1];
+    this.time = x[2];
+    this.timers = x[3];
+  }
+  reject(code) { return { ok: false, rejected: true, code, state: this.leaf, fired: [] }; } // V53 rejects malformed wire values before checking the engine state
+  tx(fn, isStart = false) {
+    if (!isStart && this.status === 'ErrorLock') return {
+      ok: false, rejected: true, code: 'ENGINE_ERROR_LOCK', state: this.leaf, fired: []
+    };
+    if (!isStart && this.status !== 'Idle') return {
+      ok: false, rejected: true, code: 'ENGINE_NOT_STARTED', state: this.leaf, fired: []
+    };
+    const saved = this.save(); this.fired = []; this.micro = 0;
+    try {
+      const code = fn();
+      if (code) {
+        this.restore(saved);
+        return {
+          ok: false, rejected: true, code, state: this.leaf, fired: []
+        };
+      } this.status = 'Idle';
+      return {
+        ok: true, code: 'OK', state: this.leaf, fired: this.fired.slice()
+      };
+    }
+    catch (e) {
+      this.restore(saved);
+      if (!(e instanceof DppError)) throw e;
+      this.status = 'ErrorLock';
+      return {
+        ok: false, error: true, code: e.code, message: e.message, state: this.leaf, fired: []
+      };
+    }
+  }
+  applyInputs(p) {
+    if (p == null) return null;
+    if (typeof p !== 'object' || Array.isArray(p)) return 'JOURNAL_VALUE';
+    for (const k of Object.keys(p)) {
+      if (!own(INPUT_TYPES, k)) return 'TYPE_NOT_ASSIGNABLE';
+      const t = INPUT_TYPES[k];
+      const c = coerce(t, p[k]);
+      if (!c.ok) return 'TYPE_MISMATCH';
+      (this.v)[k] = c.value;
+    } return null;
+  }
+  srcMatch(t) {
+    return t.srcKind === 0 || (t.srcKind === 1 ? this.leaf.startsWith(t.src + '.') : (this.leaf === t.src || this.leaf.startsWith(t.src + '.')));
+  }
+  resolve(kind, name, a) {
+    const c = TRANSITIONS.filter((t) => t.trig === kind && (kind === 'auto' || t.on === name) && this.srcMatch(t));
+    if (!c.length) return kind === 'event' ? 'EVENT_UNHANDLED' : null;
+    const en = []; let bad = null;
+    for (const t of c) {
+      try {
+        if (!t.guard || t.guard(this, a)) en.push(t);
+      } catch (e) {
+        bad = bad || e;
+      }
+    }
+    if (bad) throw new DppError('GUARD_EVALUATION_ERROR', String(bad && bad.message || bad));
+    if (!en.length) return kind === 'event' ? 'EVENT_GUARD_REJECTED' : null;
+    en.sort((x, y) => cmp(y, x)); const tied = en.filter((t) => cmp(t, en[0]) === 0);
+    if (tied.length > 1) throw new DppError('TRANSITION_AMBIGUOUS', 'ambiguous transitions: ' + tied.map((t) => t.id).sort().join(', '));
+    return en[0]; }
+  exec(t, a) {
+    if (++this.micro > MICROSTEP_LIMIT) throw new DppError('RESOURCE_MICROSTEPS', 'too many transitions in one operation');
+    if (t.internal) { if (t.action) t.action(this, a); } else {
+      const leafParts = this.leaf.split('.');
+      const srcParts = t.srcKind === 2 ? t.src.split('.') : leafParts;
+      const tgt = t.target.split('.');
+      let common = 0;
+      while (common < srcParts.length && common < tgt.length && srcParts[common] === tgt[common]) common++;
+      if (common === srcParts.length) common--;
+      const b = Math.max(0, common);
+      for (let d = leafParts.length; d > b; d--) this.exit(leafParts.slice(0, d).join('.'), a);
+      if (t.action) t.action(this, a);
+      for (let d = b + 1; d <= tgt.length; d++) this.enter(tgt.slice(0, d).join('.'), a);
+      let s = t.target;
+      while (STATES[s].initial) {
+        s = STATES[s].initial;
+        this.enter(s, a);
+      } this.leaf = s;
+      }
+    this.fired.push(t.id); }
+  enter(n, a) { const s = STATES[n]; if (s.entry) s.entry(this, a); }
+  exit(n, a) {
+    const s = STATES[n];
+    if (s.exit) s.exit(this, a);
+    for (const k of Object.keys(this.timers)) if (k.startsWith(n + '.')) this.timers[k] = {
+      running: false, deadline: 0
+    };
+  }
+  auto() {
+    const seen = new Set([this.save()]);
+    for (;;) {
+      const t = this.resolve('auto', '', {});
+      if (!t || typeof t === 'string') return;
+      this.exec(t, {});
+      const k = this.save();
+      if (seen.has(k)) throw new DppError('NON_PROGRESS_LOOP', 'auto transitions returned to an earlier state');
+      seen.add(k);
+    }
+  }
+  checkInvariants() {
+    const parts = this.leaf.split('.');
+    for (let i = 1; i <= parts.length; i++) {
+      const n = parts.slice(0, i).join('.');
+      const s = STATES[n];
+      if (!s.inv) continue;
+      let ok;
+      try {
+        ok = s.inv(this);
+      } catch (e) {
+        throw new DppError('INVARIANT_EVALUATION_ERROR', n + ': ' + (e && e.message));
+      } if (!ok) throw new DppError('INVARIANT_FALSE', n + ' invariant is false');
+    }
+  }
+}
+
+// Only the public facade is exported. Snapshots never alias live state.
+class SmlPublicMachine {
+  #machine = new ProofCoverageMachineCore();
+  get v() { return Object.freeze({ ...this.#machine.v }); }
+  get timers() {
+    return Object.freeze(Object.fromEntries(Object.entries(this.#machine.timers).map(([k,
+    t]) => [k, Object.freeze({
+      ...t
+    })])));
+  }
+  get fired() { return Object.freeze([...this.#machine.fired]); }
+  get state() { return this.#machine.state; }
+  get leaf() { return this.#machine.leaf; }
+  get time() { return this.#machine.time; }
+  get status() { return this.#machine.status; }
+  static initialValues() { return ProofCoverageMachineCore.initialValues(); }
+  static initialTimers() { return ProofCoverageMachineCore.initialTimers(); }
+  /** Read model inputs, then publish the committed values and operation result. */
+  poll(sample, publish) {
+    const result = this.setInputs(sample());
+    publish(this.v, result);
+    return result;
+  }
+  /** isIn operation on the model. @returns {ReturnType<ProofCoverageMachineCore["isIn"]>} */
+  isIn(...args) { return this.#machine.isIn(...args); }
+  /** start operation on the model. @returns {ReturnType<ProofCoverageMachineCore["start"]>} */
+  start(...args) { return this.#machine.start(...args); }
+  /** dispatch operation on the model. @returns {ReturnType<ProofCoverageMachineCore["dispatch"]>} */
+  dispatch(...args) { return this.#machine.dispatch(...args); }
+  /** setInputs operation on the model. @returns {ReturnType<ProofCoverageMachineCore["setInputs"]>} */
+  setInputs(...args) { return this.#machine.setInputs(...args); }
+  /** advance operation on the model. @returns {ReturnType<ProofCoverageMachineCore["advance"]>} */
+  advance(...args) { return this.#machine.advance(...args); }
+  /** Dispatch FAIL.
+   * @returns {{ok: boolean, code: string, state: string, fired: string[]}}
+   */
+  send_FAIL() { return this.#machine.send_FAIL(); }
+  /** Dispatch FINISH.
+   * @returns {{ok: boolean, code: string, state: string, fired: string[]}}
+   */
+  send_FINISH() { return this.#machine.send_FINISH(); }
+  /** Dispatch GAP.
+   * @returns {{ok: boolean, code: string, state: string, fired: string[]}}
+   */
+  send_GAP() { return this.#machine.send_GAP(); }
+  /** Dispatch PASS.
+   * @returns {{ok: boolean, code: string, state: string, fired: string[]}}
+   */
+  send_PASS() { return this.#machine.send_PASS(); }
+}
+module.exports = {ProofCoverageMachine:SmlPublicMachine};
+
+  },
   "src/generated/layout_choice/LayoutChoiceMachine.cjs": function(require, module, exports) {
 // SML LayoutChoice | javascript
 // Generated by State Model Lab codegen (DPP API 1.0.0) from model LayoutChoice — V53 v53-1.0. Regenerate instead of editing. Times are microseconds.
@@ -48688,7 +50531,7 @@ function createVerifier({AsyncVerificationMachine,source,clock,spawn,analyze,inv
       Array.isArray(r?.diagnostics) && (r.ok===true ?
         r.stage==='done' && Array.isArray(r.solved?.resolvedTracks) && Array.isArray(r.ir?.checks) &&
         Array.isArray(r.drc?.results) && r.drc.results.length===r.ir.checks.length &&
-        r.drc.results.every(c=>c && (c.status==='PROVED' ? c.certVerified===true :
+        r.drc.results.every((c,i)=>c && c.name===r.ir.checks[i]?.name && c.line===r.ir.checks[i]?.line && (c.status==='PROVED' ? c.certVerified===true :
           ['FAIL','UNKNOWN','ERROR'].includes(c.status))) &&
         r.drc.violations===r.drc.results.filter(c=>c.status!=='PROVED').length &&
         r.drc.ok===(r.drc.violations===0) :
@@ -53766,6 +55609,7 @@ module.exports="\n## HELP / 使い方\nSearch Features for a control. Left-click
   },
   "src/api/tcl-api.cjs": function(require, module, exports) {
 'use strict';
+const {proofStatus}=require('../io/verification-summary.cjs');
 
 const { replaceValue } = require('../dsl/parameters.cjs');
 const { parseDsl, detectMode } = require('../dsl/index.cjs');
@@ -54029,9 +55873,7 @@ function searchFrequency(ir) {
     const results = runSmtDrc(solved).results;
     const checks = results.map(({name,status,marginText,marginNs,marginPp,marginV,marginCycles,message,certVerified,limitingCondition}) =>
       ({name,status,marginText,marginNs,marginPp,marginV,marginCycles,message,certVerified,limitingCondition}));
-    const status = checks.some(c=>c.status==='ERROR' || c.status==='UNKNOWN') ? 'UNKNOWN' :
-      checks.some(c=>c.status==='FAIL') ? 'FAIL' :
-      checks.length && checks.every(c=>c.status==='PROVED') ? 'PROVED' : 'UNKNOWN';
+    const status=proofStatus(checks,ir.checks);
     candidates.push({...point,status,checks});
   }
   const best = candidates.find(c=>c.status==='PROVED');
@@ -54265,10 +56107,10 @@ function corners(source,{budget=128}={}) {
   }
   const rows = Array.from(cornerSources(source,ir,budget),({name,inputs,source:specialized})=>{
     const result = check(specialized);
-    const checks = (result.drc?.results || []).map(({name,status,marginText,marginNs,marginPp,marginV,message,datasheet})=>
-      ({name,status,marginText,marginNs,marginPp,marginV,message,...(datasheet?{datasheet}:{})}));
+    const checks = (result.drc?.results || []).map(({name,status,marginText,marginNs,marginPp,marginV,message,datasheet,certVerified})=>
+      ({name,status,marginText,marginNs,marginPp,marginV,message,certVerified,...(datasheet?{datasheet}:{})}));
     const status = !result.solveOk || checks.some(c=>c.status==='ERROR') ? 'ERROR' : !checks.length ? 'NO_CHECKS' :
-      checks.some(c=>c.status==='FAIL') ? 'FAIL' : checks.every(c=>c.status==='PROVED') ? 'PROVED' : 'UNKNOWN';
+      proofStatus(checks,ir.checks);
     return {name,inputs,source:specialized,checks,status,diagnostics:result.diagnostics};
   });
 
@@ -64454,7 +66296,7 @@ function compactEnvelope(env) {
   }
   if (out.drc && Array.isArray(out.drc.results)) {
     out.drc = {
-      ok: out.drc.ok, scope:out.drc.scope,
+      ok: out.drc.ok, scope:out.drc.scope, requestedChecks:out.drc.requestedChecks,
       violations: out.drc.violations,
       criticalPath: out.drc.criticalPath,
       setupLimits: out.drc.setupLimits, setupReport:out.drc.setupReport,
@@ -64630,7 +66472,7 @@ function runSuggestion(source,args,force=false) {
 
 function checkSource(inputText, wantCompact, wantSummary, pvt=false) {
   const res = TCL.check(inputText,{pvt,baseOnly:!pvt});
-  const status = res.status || (!res.parseOk ? 'SYNTAX_ERROR' : !res.solveOk ? 'SOLVER_ERROR' : checkStatus(res.drc?.results));
+  const status = res.status || (!res.parseOk ? 'SYNTAX_ERROR' : !res.solveOk ? 'SOLVER_ERROR' : checkStatus(res.drc?.results,res.drc?.requestedChecks));
   const reasonCode = res.diagnostics.length > 0 ? res.diagnostics[0].code : status === 'UNKNOWN' ? 'INCONCLUSIVE' : status === 'DRC_FAIL' ? 'DRC_VIOLATION' : null;
   const nextStep =
     res.scenarios ? 'Inspect scenarios and coverageGaps. Run review for waveforms by scenario.' :
@@ -64647,7 +66489,7 @@ function checkSource(inputText, wantCompact, wantSummary, pvt=false) {
           : 'All checks passed. Run `render` or `export --format pwl|sdc|sv`.';
   const env = buildEnvelope('check', res.ok, status, reasonCode, res.diagnostics, {
     ...(res.scenarios?{scenarios:res.scenarios}:{}),
-    ...(res.scope?{scope:res.scope,conditions:res.conditions,conditionChecks:res.conditionChecks,
+    ...(res.scope?{scope:res.scope,requestedConditions:res.requestedConditions,conditions:res.conditions,conditionChecks:res.conditionChecks,
       summary:res.summary,excludedConditions:res.excludedConditions,coverageGaps:res.coverageGaps}:{}),
     mode: res.mode, warnings:res.warnings,
     parseOk: res.parseOk,
@@ -65887,6 +67729,8 @@ function read(file,byLine,checkStatus) {
       for (const item of rows) {
         if (typeof item?.name!=='string' || !item.name || checks.has(item.name) ||
             !['FAIL','PROVED','UNKNOWN','ERROR'].includes(item.status)) invalid('Invalid or duplicate constraint');
+        // A failing sibling must not make unsigned success usable as a repair.
+        if (item.status==='PROVED' && item.certVerified!==true) invalid('Missing check certificate');
         if (item.marginNs!=null && !Number.isFinite(item.marginNs)) invalid('Invalid timing margin');
         const nonTime=item.marginNs==null && (Number.isFinite(item.marginV) ||
           Number.isFinite(item.marginPp) || /(?:V| pp)$/.test(item.marginText??''));
@@ -65897,7 +67741,7 @@ function read(file,byLine,checkStatus) {
       if (result.parseOk!==(result.status!=='SYNTAX_ERROR') || result.solveOk!==!failed ||
           (result.status==='PROVED' && !result.ok) || (result.status==='DRC_FAIL' && result.ok))
         invalid('Inconsistent check flags');
-      if (failed ? rows.length || result.ok : !matrix && checkStatus(rows)!==result.status) invalid('Inconsistent result');
+      if (failed ? rows.length || result.ok : !matrix && checkStatus(rows,result.drc?.requestedChecks)!==result.status) invalid('Inconsistent result');
     }
     jobs.set(key,{line,id,status:error ?? result.status,scope:result?.scope??result?.drc?.scope,checks});
   }
@@ -65978,7 +67822,7 @@ function validReply(exitCode,result,baseOnly) {
     ? r.certVerified===true : ['FAIL','ERROR','UNKNOWN'].includes(r.status))) &&
     result.drc.violations===rows.filter(r=>r.status!=='PROVED').length &&
     result.drc.ok===(result.drc.violations===0) &&
-    (result.scope==='ALL_CONDITIONS'?validMatrix(result):result.status===checkStatus(rows) && result.drc.ok===result.ok);
+    (result.scope==='ALL_CONDITIONS'?validMatrix(result):result.status===checkStatus(rows,result.drc.requestedChecks) && result.drc.ok===result.ok);
 }
 
 // Keep module initialization across successful checks. A synchronous solver
