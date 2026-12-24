@@ -157,3 +157,29 @@ $('review').onclick=()=>{
 const requestedSample=new URLSearchParams(location.search).get('sample');
 if(Object.hasOwn(samples,requestedSample)) sample.value=requestedSample;
 load(true);
+
+// The preview is an image. Route actions through the same controls as the toolbar.
+{
+  const preview=$('plot'),scopeChart=$('wave').closest('svg');
+  for(const node of [preview,scopeChart]){
+    node.dataset.waveLine='preview';
+    node.tabIndex=0;
+    node.setAttribute('aria-haspopup','menu');
+    node.addEventListener('contextmenu',e=>{if(e.shiftKey)e.stopPropagation();});
+  }
+  window.__TCL_RUNTIME__.installWaveMenu({
+    host:$('top'),
+    resolve(node){
+      const ja=japanese();
+      const items=node===scopeChart
+        ? [['edge',ja?'DATA の立上りを調整':'Adjust DATA rising edge']]
+        : [['editor',ja?'DSL を編集':'Edit DSL'],['run',ja?'検証する':'Verify'],
+           ['svg',ja?'SVG を保存':'Save SVG'],['save',ja?'.tpp を保存':'Save .tpp']];
+      return {source:editor.value,title:ja?'タイミング図':'Timing diagram',items:items.filter(([id])=>!$(id).disabled)};
+    },
+    perform(_,id){
+      if(id==='editor'||id==='edge')$(id).focus();
+      else $(id).click();
+    }
+  });
+}

@@ -28219,7 +28219,9 @@ function installWaveMenu({host,resolve,perform}) {
       button.tabIndex=-1;
       button.textContent=label;
       button.onclick=()=>{
-        const allowed=accept(node.isConnected&&resolve(node)?.source===target.source);
+        const current=node.isConnected && resolve(node);
+        const allowed=accept(!!current && current.source===target.source &&
+          current.items.some(([id])=>id===action));
         if(menuGate.pending)return; // superseded handler, leave the new menu intact
         close();
         if(allowed)perform(target,action);
@@ -28236,6 +28238,7 @@ function installWaveMenu({host,resolve,perform}) {
   }
   const selector='[data-wave-line]';
   host.addEventListener('contextmenu',event=>{
+    if(event.shiftKey || event.defaultPrevented)return;
     const node=event.target.closest(selector);
     if(node) open(event,node,false);
   });
@@ -28266,7 +28269,7 @@ function installWaveMenu({host,resolve,perform}) {
   document.addEventListener('scroll',dismiss,true);
   window.addEventListener('resize',()=>close());
   window.addEventListener('blur',()=>close());
-  return close;
+  return {close,openChart:(event,svg)=>open(event,svg,false)};
 }
 module.exports={installWaveMenu};
 
@@ -69709,7 +69712,7 @@ if (typeof process !== 'undefined' && process.versions && process.versions.node 
     return true;
   }
   svgHost.addEventListener('contextmenu',e=>{
-    if(!resumeGui())return;
+    if(e.shiftKey || !resumeGui())return;
     e.preventDefault();e.stopImmediatePropagation();
   },true);
   document.addEventListener('click',e=>{
@@ -69739,9 +69742,25 @@ if (typeof process !== 'undefined' && process.versions && process.versions.node 
     byId('edge-properties').disabled=selection.size!==1 || rail;
     byId('edge-align').disabled = selection.size<2;
   }
-  const closeWaveMenu=window.__TCL_RUNTIME__.installWaveMenu({
+  const waveMenu=window.__TCL_RUNTIME__.installWaveMenu({
     host:svgHost,
     resolve(node) {
+      if(node===svgHost.querySelector('svg')){
+        const ja=document.documentElement.lang==='ja',grid=lastAnalysis?.mode==='grid';
+        const items=[];
+        if(verifier.current && lastManualValue===editor.value && lastAnalysis?.ok &&
+           !lastAnalysis.scenarios && cvFsm.state==='Ready' && !ioFsm.v.busy &&
+           !node.hasAttribute('data-proposal') && !svgHost.classList.contains('stale')){
+          for(const [id,label] of grid
+            ? [['grid-add',ja?'行を追加':'Add row'],['grid-adjust',ja?'セルを編集':'Edit cells'],['grid-mark',ja?'注釈を追加':'Annotate Grid']]
+            : [['add-track',ja?'波形を追加':'Add waveform'],['edit-drawing',ja?'波形・矢印を編集':'Edit waves and arrows']]){
+            const control=byId(id);
+            if(!control.disabled && !control.closest('[hidden]'))items.push([id,label]);
+          }
+        }
+        items.push(['btn-zoom-fit',ja?'全体表示':'Fit chart'],['btn-zoom-reset',ja?'等倍表示':'Actual size']);
+        return {source:editor.value,title:ja?'タイミング図':'Timing diagram',items,background:true};
+      }
       if (!lastAnalysis?.ok || lastManualValue!==editor.value || cvFsm.state!=='Ready' ||
           cvFsm.v.tool!==CanvasTool.SelectDrag || svgHost.classList.contains('stale') || byId('edge-bar').hidden) return;
       const edge=node.matches('.tcl-handle');
@@ -69755,6 +69774,7 @@ if (typeof process !== 'undefined' && process.versions && process.versions.node 
       return {source:editor.value,title,items,line,trackLine:track.line};
     },
     perform(target,action) {
+      if(target.background)return byId(action).click();
       if (action==='source') return jumpToLine(target.line);
       if (action==='duplicate') return applyEdit({action:'duplicate',trackLine:target.trackLine});
       selection.clear();
@@ -69768,7 +69788,7 @@ if (typeof process !== 'undefined' && process.versions && process.versions.node 
     }
   });
   function clearSelection() {
-    closeWaveMenu();
+    waveMenu.close();
     selection.clear();
     syncSelection();
   }
@@ -73476,7 +73496,15 @@ if (typeof process !== 'undefined' && process.versions && process.versions.node 
     }
   }
   svgHost.addEventListener('click',chartAction);
-  svgHost.addEventListener('contextmenu',chartAction);
+  svgHost.addEventListener('contextmenu',e=>{
+    if(e.shiftKey || e.defaultPrevented)return;
+    // Hit-tested editors have priority. Use the chart menu on gaps, axes
+    // and overlays, including when the chart is temporarily read-only.
+    chartAction(e);
+    if(e.defaultPrevented)return;
+    const svg=svgHost.querySelector('svg');
+    if(svg && (svg.contains(e.target)||e.target===svgHost))waveMenu.openChart(e,svg);
+  });
   byId('cli-download').onclick=()=>downloadBlob(new Blob([byId('tcl-runtime').textContent],{type:'text/javascript'}),'tct.cjs');
   window.__TCL_RUNTIME__.installLive({TCL,editor,byId,openOnce:()=>fileInput.click(),
     ready:()=>!ioFsm.v.busy&&cvFsm.state==='Ready'&&!document.querySelector('dialog[open]')&&!document.hidden,

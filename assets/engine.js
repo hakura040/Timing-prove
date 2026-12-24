@@ -25192,7 +25192,9 @@ function installWaveMenu({host,resolve,perform}) {
       button.tabIndex=-1;
       button.textContent=label;
       button.onclick=()=>{
-        const allowed=accept(node.isConnected&&resolve(node)?.source===target.source);
+        const current=node.isConnected && resolve(node);
+        const allowed=accept(!!current && current.source===target.source &&
+          current.items.some(([id])=>id===action));
         if(menuGate.pending)return; // superseded handler, leave the new menu intact
         close();
         if(allowed)perform(target,action);
@@ -25209,6 +25211,7 @@ function installWaveMenu({host,resolve,perform}) {
   }
   const selector='[data-wave-line]';
   host.addEventListener('contextmenu',event=>{
+    if(event.shiftKey || event.defaultPrevented)return;
     const node=event.target.closest(selector);
     if(node) open(event,node,false);
   });
@@ -25239,7 +25242,7 @@ function installWaveMenu({host,resolve,perform}) {
   document.addEventListener('scroll',dismiss,true);
   window.addEventListener('resize',()=>close());
   window.addEventListener('blur',()=>close());
-  return close;
+  return {close,openChart:(event,svg)=>open(event,svg,false)};
 }
 module.exports={installWaveMenu};
 

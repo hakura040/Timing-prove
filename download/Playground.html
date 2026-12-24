@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none';style-src 'sha256-971pnpoZpNUqwQBKz2Ai6yc2okGlVQorg7bJyPuryZ4=';script-src 'sha256-01b+mv6F+6DLeDM0FKQ6HxAEjXgSXpNlkO1Bqo5NI1g=' 'sha256-4ITKOc4PkyIvohxAe8UkcXNoEI59UUMPsDxPjee7eQ4=' 'sha256-LTyfjdaBS+0GV5m/nXPqoT+UVGmbXF/fZvSqX+H0W/I=';img-src data: blob:;media-src 'self';base-uri 'none';form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none';style-src 'sha256-hLzPVo8AeN7KdWxyLpQrCWKqsvtzrcfHT3gSGIJksOY=';script-src 'sha256-01b+mv6F+6DLeDM0FKQ6HxAEjXgSXpNlkO1Bqo5NI1g=' 'sha256-2q0H/if1xuzsSIf4fspVIccC3Iz2Ol3mvoc5bleygxg=' 'sha256-LTyfjdaBS+0GV5m/nXPqoT+UVGmbXF/fZvSqX+H0W/I=';img-src data: blob:;media-src 'self';base-uri 'none';form-action 'none'">
 <title>Timing-prove · タイミング検証 / Timing verification</title>
 <link rel="icon" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA0MCA0MCI+PHJlY3Qgd2lkdGg9IjQwIiBoZWlnaHQ9IjQwIiByeD0iMTEiIGZpbGw9IiMzNTM5ZWQiLz48cGF0aCBkPSJNNiAyNmg3VjEzaDEwdjEzaDVsNi0xMSIgc3Ryb2tlPSJ3aGl0ZSIgZmlsbD0ibm9uZSIgc3Ryb2tlLXdpZHRoPSIzLjIiIHN0cm9rZS1saW5lam9pbj0icm91bmQiLz48L3N2Zz4K">
 <style>:root{--blue:#3539ed;--ink:#121930;--muted:#4d5b74;--border:#d9deea;--paper:#f6f8fc;font:16px/1.7 Inter,"Helvetica Neue",Arial,"Hiragino Kaku Gothic ProN","Noto Sans CJK JP",sans-serif;color:var(--ink);scroll-padding-top:22px}
@@ -87,13 +87,18 @@ footer strong{margin-right:auto}
 @media(max-width:680px){nav{flex-wrap:wrap;gap:12px;padding:14px 0}nav>a:not(.logo):not(.btn){order:3;width:44%;text-align:center}.logo{font-size:19px;gap:7px}.logo img{width:27px;height:27px}#lang{border:0;padding:0}.ink{font-size:12px;gap:5px;padding:9px}.scope{padding:16px;border-radius:14px}.intro p{font-size:15px}.intro .btn,.tools .btn,.links .btn{padding:12px;font-size:14px}.tools{gap:10px;flex-wrap:wrap}.tools label{display:none}.control{font-size:12px}.check{gap:7px}.bar{padding:11px 14px}textarea{font-size:13px;padding:12px}.wrap{width:92%}}
 
 #demo{padding-block:48px 12px}#demo video{display:block;width:100%;height:auto;background:#0c192f;border-radius:12px}
+
+#wave-menu{position:fixed;z-index:1000;width:210px;max-width:96vw;max-height:96vh;overflow:auto;padding:6px;background:white;color:#121930;border:1px solid #cbd2e3;border-radius:9px;box-shadow:0 6px 24px #12193025}
+#wave-menu div{padding:5px 9px;font-size:13px;font-weight:700}
+#wave-menu button{display:block;width:100%;background:white;color:#121930;border:none;text-align:left;padding:7px 9px}
+#wave-menu button:is(:focus,:hover){background:#3539ed;color:white}
 </style>
 
 
 </head>
 <body>
 <header><nav class="wrap">
-<a class="logo" href="#top"><img width="34" height="34" src="assets/mark.svg" alt="">Timing-prove</a>
+<a class="logo" href="#top"><img width="34" height="34" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA0MCA0MCI+PHJlY3Qgd2lkdGg9IjQwIiBoZWlnaHQ9IjQwIiByeD0iMTEiIGZpbGw9IiMzNTM5ZWQiLz48cGF0aCBkPSJNNiAyNmg3VjEzaDEwdjEzaDVsNi0xMSIgc3Ryb2tlPSJ3aGl0ZSIgZmlsbD0ibm9uZSIgc3Ryb2tlLXdpZHRoPSIzLjIiIHN0cm9rZS1saW5lam9pbj0icm91bmQiLz48L3N2Zz4K" alt="">Timing-prove</a>
 <a href="#play">Playground</a><a href="#guide" data-en="Guide">使い方</a>
 <button id="lang" lang="en">English</button>
 <a class="btn ink" href="https://github.com/hakura040/Timing-prove/raw/main/download/Timing-prove.html" download><span data-en="Download">ダウンロード</span> ↓</a>
@@ -66544,4 +66549,30 @@ $('review').onclick=()=>{
 };
 const requestedSample=new URLSearchParams(location.search).get("sample");if(Object.hasOwn(samples,requestedSample))sample.value=requestedSample;
 load(true);
+
+// The preview is an image. Route actions through the same controls as the toolbar.
+{
+  const preview=$('plot'),scopeChart=$('wave').closest('svg');
+  for(const node of [preview,scopeChart]){
+    node.dataset.waveLine='preview';
+    node.tabIndex=0;
+    node.setAttribute('aria-haspopup','menu');
+    node.addEventListener('contextmenu',e=>{if(e.shiftKey)e.stopPropagation();});
+  }
+  window.__TCL_RUNTIME__.installWaveMenu({
+    host:$('top'),
+    resolve(node){
+      const ja=japanese();
+      const items=node===scopeChart
+        ? [['edge',ja?'DATA の立上りを調整':'Adjust DATA rising edge']]
+        : [['editor',ja?'DSL を編集':'Edit DSL'],['run',ja?'検証する':'Verify'],
+           ['svg',ja?'SVG を保存':'Save SVG'],['save',ja?'.tpp を保存':'Save .tpp']];
+      return {source:editor.value,title:ja?'タイミング図':'Timing diagram',items:items.filter(([id])=>!$(id).disabled)};
+    },
+    perform(_,id){
+      if(id==='editor'||id==='edge')$(id).focus();
+      else $(id).click();
+    }
+  });
+}
 </script><script>if(!location.hash)document.getElementById('play').scrollIntoView();</script></body></html>
