@@ -25908,6 +25908,10 @@ module.exports={insertion,highlight};
 // Only presentation strings. DSL keywords and option values remain stable.
 const labels={
   // 40.42 single-language labels
+  "The chart in the link is damaged. Opened the default example.":"リンクの原稿が壊れています。既定の作例を開きました。",
+  "The chart in the link is too long. Opened the default example.":"リンクの原稿が長すぎます。既定の作例を開きました。",
+  "The link contains no chart. Opened the default example.":"リンクに原稿がありません。既定の作例を開きました。",
+  "The link names an unknown example. Opened the default example.":"リンクの作例が見つかりません。既定の作例を開きました。",
   "A chart block is required.":"chart ブロックが必要です。",
   "Bus width must be 1–1024.":"バスの幅は1〜1024で指定してください。",
   "Cannot locate track boundary.":"波形の範囲を特定できません。",
@@ -26965,7 +26969,7 @@ function translate(text) {
     .replace(/^Go to line (\d+)$/,'$1行目へ').replace(/^Line (\d+)$/,'$1行目');
 }
 
-function install(TCL) {
+function install(TCL,linked=null) {
   const select=document.getElementById('ui-language');
   const staticNodes=new WeakSet();
   const originals=new WeakMap();
@@ -27052,9 +27056,50 @@ function install(TCL) {
   };
   let saved;
   try {saved=localStorage.getItem(key);} catch { /* Use browser preference. */ }
-  switchTo(preferred(saved,navigator.language));
+  // A language in the link applies to this visit only and is not saved.
+  switchTo(preferred(linked||saved,navigator.language));
 }
 module.exports={install,preferred,translate};
+
+  },
+  "src/io/start-source.cjs": function(require, module, exports) {
+'use strict';
+
+// The chart a page opens with, read once from its address. A link carries either a
+// built-in example (?sample=id) or a whole chart after #tpp=. Both are read before the
+// first analysis; nothing here changes later. ?lang=ja|en picks the screen language for
+// this visit without changing the saved choice.
+const LIMIT=200000;
+
+function decoded(raw) {
+  try { return decodeURIComponent(raw.replace(/\+/g,'%20')); }
+  catch { return null; }
+}
+
+function startSource(search,hash,templates) {
+  const params=new URLSearchParams(search||'');
+  const lang=['ja','en'].includes(params.get('lang'))?params.get('lang'):null;
+  const raw=/^#(?:.*&)?tpp=([^&]*)/.exec(hash||'')?.[1];
+  if(raw!==undefined) {
+    const source=decoded(raw);
+    if(source===null) return {lang,source:null,error:'The chart in the link is damaged. Opened the default example.'};
+    if(source.length>LIMIT) return {lang,source:null,error:'The chart in the link is too long. Opened the default example.'};
+    if(!source.trim()) return {lang,source:null,error:'The link contains no chart. Opened the default example.'};
+    return {lang,source,from:'link'};
+  }
+  const id=params.get('sample');
+  if(id===null||id==='') return {lang,source:null};
+  const known=templates.templates().map(t=>t.id);
+  if(!known.includes(id)) return {lang,source:null,error:'The link names an unknown example. Opened the default example.'};
+  return {lang,source:templates.template(id),from:'sample',sample:id};
+}
+
+// The address that opens a chart: the page followed by #tpp= and the encoded text.
+function linkTo(page,source) {
+  return page.replace(/#.*$/,'')+'#tpp='+encodeURIComponent(source);
+}
+
+module.exports={startSource,linkTo,LIMIT};
 
   },
   "src/io/grid-editor.cjs": function(require, module, exports) {
@@ -78860,6 +78905,7 @@ exports.DppError = DppError;
     installProject: __require('root','./src/io/project-ui.cjs').install,
     installGrid: __require('root','./src/io/grid-editor.cjs').install,
     installLanguage: __require('root', './src/io/ui-language.cjs').install,
+    startSource: __require('root', './src/io/start-source.cjs').startSource,
     translate: __require('root', './src/io/ui-language.cjs').translate,
     editorAssist: __require('root','./src/io/editor-assist.cjs'),
     installIntentRepair: __require('root', './src/io/intent-repair-ui.cjs').install,
@@ -78905,7 +78951,9 @@ if (typeof process !== 'undefined' && process.versions && process.versions.node 
   if (typeof window === 'undefined' || !window.__TCL_RUNTIME__) return;
   const { TCL, AppSessionMachine, Theme, ExportKind, IoPipelineMachine, IoOp, WorkbenchUiMachine, BottomTab, LeftTab, CanvasInteractionMachine, CanvasTool } = window.__TCL_RUNTIME__;
 
-  window.__TCL_RUNTIME__.installLanguage(TCL);
+  // A link may open an example or a whole chart and choose the language (#314).
+  const startLink=window.__TCL_RUNTIME__.startSource(location.search,location.hash,TCL);
+  window.__TCL_RUNTIME__.installLanguage(TCL,startLink.lang);
   // Drive ALL UI, Workbench, Canvas & I/O state transitions via SML-generated machines!
   const {operation,choice}=window.__TCL_RUNTIME__;
   const documentIo=window.__TCL_RUNTIME__.documentJobs(window),propertyGate=operation(),noticeGate=operation();
@@ -83526,11 +83574,12 @@ if (typeof process !== 'undefined' && process.versions && process.versions.node 
   const recordRepairHistory=window.__TCL_RUNTIME__.installIntentRepair(aiServices);
   const review=window.__TCL_RUNTIME__.aiBridge.install(aiServices);
   window.__TCL_RUNTIME__.webmcp.install({...aiServices,review});
-  // Boot with default Power Sequence template
-  editor.value = TCL.template('power_sequence');
+  // Boot with the chart of the link, else the default Power Sequence template
+  editor.value = startLink.source ?? TCL.template('power_sequence');
   lastManualValue = editor.value;
   updateLineNumbers();
   runPipeline('BOOT_PARSE');
+  if (startLink.error) showIoNotice(startLink.error, true);
   scheduleFit();
 })();
   </script>

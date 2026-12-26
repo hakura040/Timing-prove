@@ -4,7 +4,7 @@
 
 ## 1. 最初の検証
 
-[単体版 Playground](../download/Playground.html) を保存してブラウザで開くと、編集欄に移動します。ZIP を展開した場合は `index.html` を開いてください。[FPGA の動画](../demo/fpga.mp4) ではフルエディタで波形をドラッグする操作を確認できます。
+[波形エディタ](../download/Timing-prove.html) を保存してブラウザで開くと、オフラインでも使えます。ZIP を展開した場合は `index.html` を開いてください。[FPGA の動画](../demo/fpga.mp4) ではフルエディタで波形をドラッグする操作を確認できます。
 
 上のスライダーで DATA の立上りを動かすと、CLK の立上りまでの時間と余裕が変わります。下の Playground では原稿を直接書き換えます。スライダーと原稿は独立しています。
 
@@ -128,7 +128,7 @@ PROVED は指定したモデルと条件が対象です。SAMPLED は確認し�
 
 ## 9. Grid の位相を調整する
 
-[4相の例を開く](https://hakura040.github.io/Timing-prove/?sample=grid-phase#play)。グリッド編集 → 操作 → 行の位相 で行、角度、周期を選びプレビューします。DSL では `@phase CLK90 90` と書きます。既定の周期は2セルで、1セル10nsなら90°は5nsの遅延です。`@phase CLK90 -22.5 4` は4セル周期で2.5ns進めます。波形上でドラッグしてセルを編集し、注釈でエッジを選ぶと矢印が追従します。Grid は作図用で、タイミング検証には Formal に変換して検査条件を追加します。
+[4相の例を開く](https://hakura040.github.io/Timing-prove/download/Timing-prove.html#tpp=%40mode%20grid%0A%40title%20%22Clock%20phase%20%20%2F%20%2050%20MHz%22%0A%40step%2010ns%0AREF%20_~_~_~_~_~_~%0ACLK45%20_~_~_~_~_~_~%0ACLK90%20_~_~_~_~_~_~%0ACLK180%20_~_~_~_~_~_~%0ADATA%20X%22IDLE%22%3D%3DX%22ADDR%22%3D%3DX%22WRITE%22%3D%3DX%22ACK%22%3D%3D%0A%40phase%20REF%200%0A%40phase%20CLK45%2045%0A%40phase%20CLK90%2090%0A%40phase%20CLK180%20180%0A%40arrow%20REF.rising%283%29%20CLK90.rising%283%29%20%2290%C2%B0%22%0A%40dimension%20REF.rising%281%29%20CLK90.rising%281%29%20%22%CE%94t%22%0A)。グリッド編集 → 操作 → 行の位相 で行、角度、周期を選びプレビューします。DSL では `@phase CLK90 90` と書きます。既定の周期は2セルで、1セル10nsなら90°は5nsの遅延です。`@phase CLK90 -22.5 4` は4セル周期で2.5ns進めます。波形上でドラッグしてセルを編集し、注釈でエッジを選ぶと矢印が追従します。Grid は作図用で、タイミング検証には Formal に変換して検査条件を追加します。
 
 ## 10. 測定点を明示する
 
@@ -144,9 +144,9 @@ Formal の ↑ typ は基準クロックの実際の立ち上がり番号です�
 
 ## 11. 波形の間に制約を表示する
 
-[操作例を開く](https://hakura040.github.io/Timing-prove/?sample=check-ranges#play) と、「図中の制約」が「すべての区間」になります。VDD が 2 V に達する点から EN の立ち上がりまでを点線と矢印で結び、ラベルには必要な時間差 Δt ≥ 10 ns を表示します。実際の間隔は 45 − 30 = 15 ns です。
+[操作例を開く](https://hakura040.github.io/Timing-prove/download/Timing-prove.html#tpp=%40mode%20formal%0Achart%20%22Startup%20timing%22%20%7B%0A%20%20scale%20%7B%20region%20boot%20%3A%200ns..100ns%20width%20650px%20%7D%0A%20%20rail%20VDD%20%280V..4V%29%20%7B%0A%20%20%20%20threshold%20GOOD%20%3D%202V%0A%20%20%20%200ns%20%3A%200V%0A%20%20%20%20at%2010ns%20%3A%20ramp%280V%20-%3E%203V%2C%20duration%3D30ns%29%0A%20%20%7D%0A%20%20signal%20EN%20%7B%0A%20%20%20%200ns%20%3A%20L%0A%20%20%20%2045ns%20%3A%20H%0A%20%20%7D%0A%20%20signal%20RESET_N%20%7B%0A%20%20%20%200ns%20%3A%20L%0A%20%20%20%2060ns%20%3A%20H%0A%20%20%7D%0A%20%20signal%20SYNC%20%7B%0A%20%20%20%200ns%20%3A%20L%0A%20%20%20%2075ns%20%3A%20H%0A%20%20%7D%0A%20%20check%20%22Supply%20ready%22%20%3A%20EN.rising%281%29%20-%20VDD.cross%28GOOD%2C%20rising%29%20%3E%3D%2010ns%0A%20%20check%20%22Reset%20delay%22%20%3A%20RESET_N.rising%281%29%20-%20EN.rising%281%29%20%3E%3D%2010ns%0A%7D%0A) と、「図中の制約」が「すべての区間」になります。VDD が 2 V に達する点から EN の立ち上がりまでを点線と矢印で結び、ラベルには必要な時間差 Δt ≥ 10 ns を表示します。実際の間隔は 45 − 30 = 15 ns です。
 
-[最小・最大遅延の図](https://hakura040.github.io/Timing-prove/?sample=check-bounds#play) では PG1 の立ち上がりから PG_ALL の網掛けの両端へ 1.5 ns と 4.5 ns の寸法線を引きます。「typのみ」を選ぶと代表値の 3 ns を矢印で、時間差の min 1.5 ns と max 4.5 ns を文字で示します。検証は全件続けます。
+[最小・最大遅延の図](https://hakura040.github.io/Timing-prove/download/Timing-prove.html#tpp=%40mode%20formal%0Achart%20%22Power%20good%20and%20reset%20propagation%22%20%7B%0A%20%20param%20t_pd%20%3D%20%5B1.5ns..4.5ns%5D%0A%20%20scale%20%7B%20region%20power%20%3A%200ns..50ns%20width%20800px%20%7D%0A%20%20signal%20PG1%20%7B%0A%20%20%20%200ns%20%3A%20L%0A%20%20%20%205ns%20%3A%20H%0A%20%20%20%2030ns%20%3A%20L%0A%20%20%7D%0A%20%20signal%20PG2%20%7B%0A%20%20%20%200ns%20%3A%20H%0A%20%20%7D%0A%20%20signal%20PG_ALL%20%28delay%3Dt_pd%29%20%3D%20PG1%20AND%20PG2%0A%20%20check%20%22min%22%20%3A%20%28PG_ALL.rising%20-%20PG1.rising%29%20%3E%3D%201.5ns%0A%20%20check%20%22max%22%20%3A%20%28PG_ALL.rising%20-%20PG1.rising%29%20%3C%3D%204.5ns%0A%7D%0A) では PG1 の立ち上がりから PG_ALL の網掛けの両端へ 1.5 ns と 4.5 ns の寸法線を引きます。「typのみ」を選ぶと代表値の 3 ns を矢印で、時間差の min 1.5 ns と max 4.5 ns を文字で示します。検証は全件続けます。
 
 初期表示は全区間です。「個別設定」で制約ごとの表示を変更できます。非表示でも検証します。actual は波形上の時間差です。ばらつきがある場合は代表値 typ と、異なる最悪値 worst を区別します。信号の最小時間は網掛けの終点側の左端、最大時間は右端を使います。両端の時間差が検証値と異なる場合は代表位置を使います。
 
@@ -162,7 +162,7 @@ WebMCP の `draft_datasheet` は出典を含む部品規格とピン接続の JS
 
 ## 13. WaveDrom の波形を検査する
 
-[Playground で変換済みの例を開く](https://hakura040.github.io/Timing-prove/?sample=wavedrom-setup#play) と、D の立ち上がりは 10 ns、CLK の2回目の立ち上がりは 15 ns です。check 行の下限を 5ns から 6ns に変えて「検証する」を押すと、PROVED から FAIL に変わります。
+[変換済みの例を波形エディタで開く](https://hakura040.github.io/Timing-prove/download/Timing-prove.html#tpp=%40mode%20formal%0Achart%20%22Timing%20Chart%22%20%7B%0A%20%20scale%20%7B%20region%20frame%20%3A%200ns..35ns%20width%20160px%20%7D%0A%20%20%2F%2F%20WaveDrom%20cycle%20%3D%2010ns%20%C2%B7%20t%3D0%20%E2%86%92%205ns%20%C2%B7%20digital%20only.%20Check%20only%20within%20the%20listed%20windows.%0A%20%20%2F%2F%20WaveDrom%20windows%20%5Bstart%2Cend%29%20in%20ns%20%5B%7B%22id%22%3A%22CLK%22%2C%22startNs%22%3A5%2C%22endNs%22%3A35%7D%2C%7B%22id%22%3A%22D%22%2C%22startNs%22%3A0%2C%22endNs%22%3A30%7D%5D%0A%20%20%2F%2F%20Initial%20signal%20levels%20may%20extend%20left%20for%20display.%20X%2FZ%20releases%20are%20not%20recommended%20as%20timing%20references.%0A%20%20signal%20CLK%20%7B%0A%20%20%20%200ns%20%3A%20L%0A%20%20%20%205ns%20%3A%20H%0A%20%20%20%2010ns%20%3A%20L%0A%20%20%20%2015ns%20%3A%20H%0A%20%20%20%2020ns%20%3A%20L%0A%20%20%20%2025ns%20%3A%20H%0A%20%20%20%2030ns%20%3A%20L%0A%20%20%7D%0A%20%20signal%20D%20%7B%0A%20%20%20%200ns%20%3A%20L%0A%20%20%20%2010ns%20%3A%20H%0A%20%20%7D%0A%20%20check%20%22Setup%22%20%3A%20CLK.rising%282%29%20-%20D.rising%281%29%20%3E%3D%205ns%0A%7D%0A%2F%2F%20WaveDrom%20cycle%20%3D%2010ns%20%C2%B7%20t%3D0%20%E2%86%92%205ns%20%C2%B7%20digital%20only.%20Check%20only%20within%20the%20listed%20windows.%0A%2F%2F%20D%20%C2%B7%20Final%20value%20held%20to%2035ns%0A%2F%2F%20Original%20Grid%0A%2F%2F%20%40mode%20grid%0A%2F%2F%20%2F%2F%20WaveDrom%20%C2%B7%20drawing%20only%20%2F%20%E4%BD%9C%E5%9B%B3%E5%B0%82%E7%94%A8%20%C2%B7%201%20cycle%20%E2%89%88%201ns%20%28illustrative%29%0A%2F%2F%20%40step%200.5ns%0A%2F%2F%20%40waveview%20%7B%22cycle%22%3A2%7D%0A%2F%2F%20CLK%20~_~_~_%0A%2F%2F%20%40decorate%20CLK%20%7B%22clockStart%22%3A%22H%22%2C%22sharp%22%3A%5B0%2C1%2C2%2C3%2C4%2C5%5D%2C%22marks%22%3A%5B%5B0%2C%22up%22%5D%2C%5B2%2C%22up%22%5D%2C%5B4%2C%22up%22%5D%5D%7D%0A%2F%2F%20D%20__~~~~%0A%2F%2F%20%40phase%20D%20-180%202%0A%2F%2F%0A) と、D の立ち上がりは 10 ns、CLK の2回目の立ち上がりは 15 ns です。check 行の下限を 5ns から 6ns に変えると、検査がやり直され、PROVED から FAIL に変わります。
 
 自分で変換するには [JSON5 原稿](../examples/wavedrom-setup.json5) を保存して、[波形エディタ](https://hakura040.github.io/Timing-prove/download/Timing-prove.html) にドロップします。Grid で図を確認し、「詳細（Formal）に変換」で基準周期を入力します。この例は 10ns です。開始に D.rising(1)、終了に CLK.rising(2)、下限に 5ns を指定して適用します。
 
@@ -172,7 +172,7 @@ WebMCP の `draft_datasheet` は出典を含む部品規格とピン接続の JS
 
 ## 電源の起動と遮断を別々に検査する
 
-[電源ON・OFFの単調性を試す](https://hakura040.github.io/Timing-prove/?sample=power-cycle#play)。先頭の定電圧を除き、電圧の指定を記述順に1から数えます。
+[電源ON・OFFの単調性を試す](https://hakura040.github.io/Timing-prove/download/Timing-prove.html#tpp=chart%20%22Power%20cycle%22%20%7B%0A%20%20rail%20CORE%20%280V..1.3V%29%20%7B%0A%20%20%20%200ms%20%3A%200V%0A%20%20%20%20at%201ms%20%3A%20ramp%280V%20-%3E%201.1V%2C%20duration%3D1ms%29%0A%20%20%20%20at%2010ms%20%3A%20exp%281.1V%20-%3E%200V%2C%20tau%3D1ms%29%0A%20%20%7D%0A%20%20check%20%22Core%20ON%22%20%3A%20monotonic%28CORE%2C%20rising%2C%20transition%3D1%29%0A%20%20check%20%22Core%20OFF%22%20%3A%20monotonic%28CORE%2C%20falling%2C%20transition%3D2%29%0A%7D%0A)。先頭の定電圧を除き、電圧の指定を記述順に1から数えます。
 
 ```tpp
 check "Core ON" : monotonic(CORE, rising, transition=1)
