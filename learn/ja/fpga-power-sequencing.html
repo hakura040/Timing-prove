@@ -19,7 +19,7 @@
 <a href="./">技術解説</a><a href="../en/fpga-power-sequencing.html" hreflang="en" lang="en">English</a></nav></header>
 <main><span class="tag">07 / 10</span>
 <h1>FPGA の電源シーケンス図を作る実例</h1><p class="lead">Artix-7 の起動を例に、外部機器の通信開始が早すぎるケースを再現します。開始時刻を1か所変えて、2件の違反を修正します。</p>
-<div class="actions"><a class="primary" href="../../?lang=ja&amp;sample=01-start#play">Playground で試す</a><a download href="../../demo/01-start.tpp">原稿を保存 .tpp</a><a href="../../?lang=ja#demo">動画を見る</a><a download href="../../demo/02-fixed.tpp">修正後 .tpp</a></div>
+<div class="actions"><a class="primary" href="../../download/Timing-prove.html?lang=ja#tpp=chart%20%22Artix-7%20%7C%20FPGA%20startup%22%20%7B%0A%20%20%2F%2F%20TPS65400%20-%3E%20XC7A35T%20%E2%80%A2%20design%20example%0A%20%20%2F%2F%20Assumed%20timings%2C%20not%20device%20limits%0A%20%20scale%20%7B%20region%20boot%20%3A%200ms..16ms%20width%20900px%20%7D%0A%20%20rail%20VCCINT%20%7B%0A%20%20%20%20threshold%20OK%20%3D%200.9V%0A%20%20%20%200ms%20%3A%200V%0A%20%20%20%201ms%20%3A%20ramp%280V%20-%3E%201V%2C%20duration%3D1ms%29%0A%20%20%7D%0A%20%20rail%20VCCBRAM%20%7B%0A%20%20%20%200ms%20%3A%200V%0A%20%20%20%201ms%20%3A%20ramp%280V%20-%3E%201V%2C%20duration%3D1ms%29%0A%20%20%7D%0A%20%20rail%20VCCAUX%20%7B%0A%20%20%20%20threshold%20OK%20%3D%201.62V%0A%20%20%20%200ms%20%3A%200V%0A%20%20%20%203ms%20%3A%20ramp%280V%20-%3E%201.8V%2C%20duration%3D1ms%29%0A%20%20%7D%0A%20%20rail%20VCCO%20%7B%0A%20%20%20%20threshold%20OK%20%3D%203.07V%0A%20%20%20%200ms%20%3A%200V%0A%20%20%20%205ms%20%3A%20ramp%280V%20-%3E%203.3V%2C%20duration%3D1.1ms%29%0A%20%20%7D%0A%20%20%2F%2F%20TPS3808G33%20on%20the%203.3%20V%20rail%0A%20%20signal%20~RESET%20%7B%0A%20%20%20%200ms%20%3A%20L%0A%20%20%20%20after%20VCCO.cross%28OK%2C%20rising%29%20%2B%20%5B3ms..5ms%5D%20%3A%20H%0A%20%20%7D%0A%20%20signal%20DONE%20%7B%0A%20%20%20%200ms%20%3A%20L%0A%20%20%20%20%5B9ms..10ms%5D%20%3A%20H%0A%20%20%7D%0A%20%20signal%20START%20%7B%0A%20%20%20%200ms%20%3A%20L%0A%20%20%20%2010ms%20%3A%20H%0A%20%20%7D%0A%20%20check%20%22Rail%20order%22%20%3A%20%28VCCAUX.cross%28OK%2C%20rising%29%20-%20VCCINT.cross%28OK%2C%20rising%29%29%20%3E%3D%201ms%0A%20%20check%20%22Voltage%22%20%3A%20always%20%28VCCO%20-%20VCCAUX%20%3C%3D%202.625V%29%0A%20%20check%20%22Config%22%20%3A%20%28START.rising%20-%20DONE.rising%29%20%3E%3D%201ms%0A%20%20check%20%22Reset%22%20%3A%20%28START.rising%20-%20~RESET.rising%29%20%3E%3D%201ms%0A%7D%0A">波形エディタで開く</a><a download href="../../demo/01-start.tpp">原稿を保存 .tpp</a><a href="../../?lang=ja#demo">動画を見る</a><a download href="../../demo/02-fixed.tpp">修正後 .tpp</a></div>
 <h2>作例の読み方</h2>
 <p>TI TPS65400 の4出力を想定し、VCCINT と VCCBRAM を 1 ms、VCCAUX を 3 ms、VCCO を 5 ms から立ち上げます。TI TPS3808G33 は 3.3 V 系統を監視する想定です。DONE は AMD XC7A35T の設定完了、START は外部機器の動作開始を表します。</p>
 <figure><div tabindex="0"><img src="../figures/01-start.svg" alt="FPGA の電源シーケンス図を作る実例"></div><figcaption>01-start.tpp · 初期波形。狭い画面では横にスクロールできます。</figcaption></figure>
@@ -69,7 +69,7 @@
 }
 </code></pre></details>
 <h2>操作と確認</h2>
-<p>Playground で START の 10ms だけを 14ms に変更します。ドラッグ操作を試す場合は、原稿を保存してフルエディタで開き、START の青い丸を 14 ms まで動かします。差分を確認して変更を適用します。</p>
+<p>波形エディタで START の 10ms だけを 14ms に変更します。ドラッグ操作を試す場合は、START の青い丸を 14 ms まで動かします。差分を確認して変更を適用します。</p>
 <div class="scroll"><table><thead>
 <tr><th>START</th><th>Config の余裕</th><th>Reset の余裕</th></tr></thead><tbody>
 <tr><td>10 ms</td><td>−1 ms</td><td>−2.0233 ms</td></tr>

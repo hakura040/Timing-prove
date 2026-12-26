@@ -19,7 +19,7 @@
 <a href="./">Tutorials</a><a href="../ja/rail-voltage-difference.html" hreflang="ja" lang="ja">日本語</a></nav></header>
 <main><span class="tag">08 / 10</span>
 <h1>Check voltage differences throughout a power ramp</h1><p class="lead">Two rails settle 1.5 V apart, yet their difference can exceed 2.625 V during startup. Test the entire ramp by moving one start time.</p>
-<div class="actions"><a class="primary" href="../../?lang=en&amp;sample=voltage#play">Try in Playground</a><a download href="../../examples/voltage.tpp">Download .tpp</a></div>
+<div class="actions"><a class="primary" href="../../download/Timing-prove.html?lang=en#tpp=chart%20%22Rail%20difference%20during%20startup%22%20%7B%0A%20%20scale%20%7B%20region%20boot%20%3A%200ms..6ms%20width%20800px%20%7D%0A%20%20rail%20VCCAUX%20%7B%0A%20%20%20%200ms%20%3A%200V%0A%20%20%20%201ms%20%3A%20ramp%280V%20-%3E%201.8V%2C%20duration%3D2ms%29%0A%20%20%7D%0A%20%20rail%20VCCO%20%7B%0A%20%20%20%200ms%20%3A%200V%0A%20%20%20%202ms%20%3A%20ramp%280V%20-%3E%203.3V%2C%20duration%3D1ms%29%0A%20%20%7D%0A%20%20check%20%22Rail%20delta%22%20%3A%20always%20%28VCCO%20-%20VCCAUX%20%3C%3D%202.625V%29%0A%7D%0A">Open in the editor</a><a download href="../../examples/voltage.tpp">Download .tpp</a></div>
 <h2>Read the example</h2>
 <p>VCCAUX rises from 0 to 1.8 V between 1 and 3 ms. VCCO rises from 0 to 3.3 V between 2 and 3 ms. The subtraction is directional. A limit on absolute difference would require checking the reverse direction too.</p>
 <figure><div tabindex="0"><img src="../figures/voltage.svg" alt="Check voltage differences throughout a power ramp"></div><figcaption>voltage.tpp · Initial waveform. Scroll horizontally on small screens.</figcaption></figure>

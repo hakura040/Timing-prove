@@ -19,7 +19,7 @@
 <a href="./">Tutorials</a><a href="../ja/hold-time.html" hreflang="ja" lang="ja">日本語</a></nav></header>
 <main><span class="tag">02 / 10</span>
 <h1>Find a hold violation at the earliest data edge</h1><p class="lead">Data falls between 21 and 25 ns. A check at the midpoint misses a hold violation. Find the failing edge and work out the smallest safe delay.</p>
-<div class="actions"><a class="primary" href="../../?lang=en&amp;sample=hold#play">Try in Playground</a><a download href="../../examples/hold.tpp">Download .tpp</a></div>
+<div class="actions"><a class="primary" href="../../download/Timing-prove.html?lang=en#tpp=chart%20%22Data%20hold%20after%20capture%22%20%7B%0A%20%20scale%20%7B%20region%20bit%20%3A%200ns..40ns%20width%20760px%20%7D%0A%20%20signal%20CLK%20%7B%0A%20%20%20%200ns%20%3A%20L%0A%20%20%20%2020ns%20%3A%20H%0A%20%20%20%2035ns%20%3A%20L%0A%20%20%7D%0A%20%20signal%20DATA%20%7B%0A%20%20%20%200ns%20%3A%20H%0A%20%20%20%20%5B21ns..25ns%5D%20%3A%20L%0A%20%20%7D%0A%20%20check%20%22Hold%22%20%3A%20%28DATA.falling%20-%20CLK.rising%29%20%3E%3D%202ns%0A%7D%0A">Open in the editor</a><a download href="../../examples/hold.tpp">Download .tpp</a></div>
 <h2>Read the example</h2>
 <p>CLK rises at 20 ns. The receiver requires 2 ns of stable data after capture, so DATA can change at 22 ns or later. The next transition is high to low, which makes falling the relevant edge.</p>
 <figure><div tabindex="0"><img src="../figures/hold.svg" alt="Find a hold violation at the earliest data edge"></div><figcaption>hold.tpp · Initial waveform. Scroll horizontally on small screens.</figcaption></figure>

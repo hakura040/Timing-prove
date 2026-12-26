@@ -19,9 +19,9 @@
 <a href="./">Tutorials</a><a href="../ja/timing-diagram.html" hreflang="ja" lang="ja">日本語</a></nav></header>
 <main><span class="tag">01 / 10</span>
 <h1>Draw a timing diagram and calculate setup margin</h1><p class="lead">With a clock edge at 25 ns, how late can data arrive? Draw two signals and find the exact transition from a passing setup check to a violation.</p>
-<div class="actions"><a class="primary" href="../../?lang=en&amp;sample=setup#play">Try in Playground</a><a download href="../../examples/setup.tpp">Download .tpp</a></div>
+<div class="actions"><a class="primary" href="../../download/Timing-prove.html?lang=en#tpp=chart%20%22Data%20setup%22%20%7B%0A%20%20scale%20%7B%20region%20bit%20%3A%200ns..40ns%20width%20760px%20%7D%0A%20%20signal%20CLK%20%7B%0A%20%20%20%200ns%20%3A%20L%0A%20%20%20%2025ns%20%3A%20H%0A%20%20%20%2035ns%20%3A%20L%0A%20%20%7D%0A%20%20signal%20DATA%20%7B%0A%20%20%20%200ns%20%3A%20L%0A%20%20%20%2015ns%20%3A%20H%0A%20%20%7D%0A%20%20check%20%22Setup%22%20%3A%20%28CLK.rising%20-%20DATA.rising%29%20%3E%3D%205ns%0A%7D%0A">Open in the editor</a><a download href="../../examples/setup.tpp">Download .tpp</a></div>
 <h2>Read the example</h2>
-<p>Open Setup in the Playground. To start from a blank editor, paste the complete source shown below. The scale sets the viewing window. Each signal starts at a specified level. CLK starts low, rises at 25 ns and falls at 35 ns. DATA rises at 15 ns.</p>
+<p>Choose Open in the editor above to open Setup. To start from a blank editor, paste the complete source shown below. The scale sets the viewing window. Each signal starts at a specified level. CLK starts low, rises at 25 ns and falls at 35 ns. DATA rises at 15 ns.</p>
 <figure><div tabindex="0"><img src="../figures/setup.svg" alt="Draw a timing diagram and calculate setup margin"></div><figcaption>setup.tpp · Initial waveform. Scroll horizontally on small screens.</figcaption></figure>
 <pre><code>check &quot;Setup&quot; : (CLK.rising - DATA.rising) &gt;= 5ns</code></pre>
 <p>The receiver sees stable data for 25 − 15 = 10 ns. Subtract the required 5 ns to get the margin. The comparison includes equality, so the latest acceptable arrival is 20 ns.</p>
