@@ -206,11 +206,11 @@ Positions are saved as `shift=` and `offset=` and as one `place check "name" shi
 
 ## Export a time range
 
-1. Open your file in the [full editor](https://hakura040.github.io/Timing-prove/download/Timing-prove.html) and pick an interval from **Time range** above the chart. Choose **Set times…** to enter your own.
-2. Enter start and end times with units. Try 0ms to 4ms for startup in the [power cycle example](../examples/power-cycle.tpp). You can also drag the sliders. The chart changes at once. Checks always cover the full span, and violations outside the range are counted.
-3. Choose SVG or PNG under Export to save the range on screen. **Save to DSL** keeps it in your file as a `view` line. Under ★ you can save up to 16 named ranges in your browser. Reusing a name replaces its range.
+1. Open your file in the [full editor](https://hakura040.github.io/Timing-prove/download/Timing-prove.html). The range bar is always shown above the chart, over the full span when the file has no `view` line. Pick an interval from **Time range**, or choose **Set times…** to enter your own.
+2. Enter start and end times with units. Try 0ms to 4ms for startup in the [power cycle example](../examples/power-cycle.tpp). You can also drag the sliders or use ◀ ▶. Each move writes the range to your file as a `view` line and redraws the chart. **Show full span** removes the line. Undo reverts either. Checks always cover the full span, and violations outside the range are counted.
+3. Choose SVG or PNG under Export to save the range on screen. Under ★ you can save up to 16 named ranges in your browser. Reusing a name replaces its range.
 
-Both Formal and Grid support this feature. Scenario files do not. The image uses continuous time across collapsed intervals and includes arrows and dimensions with both endpoints in view. Your source and verification settings stay unchanged. Partial images omit the full-chart verdict. The SVG embeds the whole source and the time range, and reopens at the same range in the waveform editor.
+Both Formal and Grid support this feature. Scenario files do not. The image uses continuous time across collapsed intervals and includes arrows and dimensions with both endpoints in view. Your verification settings stay unchanged. Partial images omit the full-chart verdict. The SVG embeds the whole source, including the `view` line, and reopens at the same range in the waveform editor.
 
 TimingDesigner imports respect the specified end time. When it is absent, the editor infers the end from available timing data. The warning area lists events outside the visible range.
 
