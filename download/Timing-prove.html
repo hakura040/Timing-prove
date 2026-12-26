@@ -2107,6 +2107,18 @@ In Formal, drag an edge or preview a target time. If blocked, check the named tr
     #view-range-names { position:relative; }
     #view-range-names > div { position:absolute; right:0; top:100%; z-index:30; display:flex; flex-direction:column; gap:6px; padding:10px; width:200px; background:var(--panel); border:1px solid var(--border); border-radius:8px; box-shadow:0 8px 24px #0003; }
     @media(max-width:899px){#view-range-names > div { left:0; right:auto; }}
+    /* #319 Scenario files: a readable list and the waveform of the picked scenario. */
+    #right-pane.scenario-file :is(#view-range-label,#constraints-label,#constraint-pick,[data-ctool],#canvas-hint,#cursor-readout) { display:none; }
+    [data-verification="scenarios"] { padding:18px; }
+    .scenario-summary { zoom:var(--unzoom,1); max-width:64ch; overflow-wrap:anywhere; font-size:14px; line-height:1.5; }
+    .scenario-summary p { margin:6px 0; }
+    .scenario-summary button { font-size:inherit; }
+    .scenario-summary button[aria-pressed="true"] { outline:2px solid var(--accent); }
+    .scenario-gap { margin:0 0 6px 1.5em; color:var(--muted); }
+    .scenario-gap small { display:block; }
+    .scenario-hint { color:var(--muted); }
+    .scenario-wave > :is(h3,p) { zoom:var(--unzoom,1); margin:16px 0 4px; }
+    .scenario-wave h3 { font-size:16px; }
     /* #317 The bar is always shown. Keep it to two rows on a narrow phone. */
     @media(max-width:599px){#view-range-bar input:not([type=range]) { width:6.5em; } #view-range-track { min-width:96px; }}
     #view-range-names summary { cursor:pointer; padding:5px 8px; }
@@ -26441,6 +26453,7 @@ module.exports={labels,templates};
 // Japanese text for parser and solver diagnostics. Codes, names, source and
 // DSL examples stay as written. Fix lines arrive with a "Fix: " prefix.
 const messages={
+  'Recovery overlaps the deglitch tolerance. The reset edge might not exist.':'電源の復帰がデグリッチ時間の幅と重なるため、リセットのエッジが起きるかどうか決まりません。',
   'WaveDrom requires a physical cycle, e.g. --cycle 10ns':'1周期の実時間を指定してください。',
   'Invalid view range.':'view の範囲が正しくありません。',
   'Invalid place statement.':'place check の書き方が正しくありません。','Only one place line per check is allowed.':'検査の位置は、検査1つにつき1行だけ書けます。',
@@ -26714,6 +26727,7 @@ const fixes={
   'Extend the visible region.':'表示範囲を広げてください。'
 };
 const quoted=[
+  [/^(\S+) — (.+) to (.+) overlaps deglitch (\S+)\.$/,'$1 — $2 から $3 までの間隔が、デグリッチ時間 $4 と重なります。'],
   [/^(.+) · (Min|Typ|Max|Unit) · ([^·]+)$/,(all,name,cell,why)=>{const ja=translateDiagnostic(why);return ja?name+' · '+(cell==='Unit'?'単位':cell)+' · '+ja:all;}],
   [/^Use ((?:fs|V|GHz|MHz|kHz|Hz|mV|kV|uV|%)(?:, \w+)*)$/,'使える単位: $1'],
   [/^(.+) L(\d+) latest (\S+) precedes L(\d+) earliest (\S+)\. Please reorder events\.$/,'$1: $2行目（最も遅い場合 $3）が、$4行目（最も早い場合 $5）より前になります。順序を直してください。'],
@@ -27104,6 +27118,51 @@ function linkTo(page,source) {
 }
 
 module.exports={startSource,linkTo,LIMIT};
+
+  },
+  "src/io/scenario-view.cjs": function(require, module, exports) {
+'use strict';
+const {expandScenarios}=require('../dsl/scenarios.cjs');
+const {translateDiagnostic}=require('./locale-diagnostics.cjs');
+
+// The summary of a scenario file, and the waveform of one scenario on request.
+// Every value here comes from the source and the check result. Nothing is kept.
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
+const label=(en,ja)=>'<span class="badge-en">'+en+'</span><span class="badge-ja">'+ja+'</span>';
+// The preview is not translated after drawing, so diagnostics carry both languages.
+const both=text=>label(esc(text),esc(translateDiagnostic(String(text))??text));
+const color=status=>status==='PROVED'?'pass':status==='FAIL'?'fail':'warn';
+
+// The source of one scenario as a chart of its own, or null.
+function scenarioSource(source,name) {
+  return expandScenarios(source)?.jobs?.find(job=>job.name===name)?.source??null;
+}
+
+// "L7 CODE · detail" names a line and a catalogue entry. Other reasons stay as written.
+function gap({scope,reason},catalog=[]) {
+  const [,line,code,detail]=/^L(\d+) ([A-Z][A-Z0-9_]+) · ([\s\S]*)$/.exec(String(reason))||[];
+  const where=scope==='Chart'?label('Chart','図'):esc(scope);
+  if(!line) return '<div class="scenario-gap">'+where+' · '+both(reason)+'</div>';
+  const meaning=catalog.find(entry=>entry.code===code)?.meaning;
+  return '<div class="scenario-gap">'+where+' · <button class="line-link" data-jump-line="'+line+'">L'+line+'</button> · '+
+    (meaning?both(meaning)+' ':'')+'<small>'+both(detail)+' <code>'+esc(code)+'</code></small></div>';
+}
+
+// The picked scenario, if any, is drawn below the list with the given SVG.
+function scenarioPanel(result,{picked=null,svg='',catalog=[]}={}) {
+  const rows=result.scenarios.map(s=>'<p><button data-scenario-name="'+esc(s.name)+'" aria-pressed="'+(s.name===picked)+'">'+esc(s.name)+'</button> '+
+    '<strong style="color:var(--'+color(s.status)+')">'+esc(s.status)+'</strong> · '+label('Violations','違反')+' '+s.violations+
+    ' · '+label('Gaps','未評価')+' '+s.gaps+' <button class="line-link" data-jump-line="'+s.line+'">L'+s.line+'</button></p>'+
+    s.coverageGaps.map(g=>gap(g,catalog)).join('')).join('');
+  const hint=picked?'':'<p class="scenario-hint">'+label('Choose a scenario to show its waveform.','シナリオ名を押すと、その波形を表示します。')+'</p>';
+  // A scenario that cannot be drawn says so. Its reason is listed above.
+  const body=svg||'<p class="scenario-hint">'+label('This scenario cannot be drawn. See the reason above.','このシナリオは図を描けません。理由は上の一覧を見てください。')+'</p>';
+  const wave=picked?'<div class="scenario-wave" data-scenario-wave="'+esc(picked)+'"><h3>'+esc(picked)+'</h3>'+body+'</div>':'';
+  return '<section data-verification="scenarios"><div class="scenario-summary">'+hint+rows+
+    '<button data-scenario-review>'+label('Save design review','設計レビュー資料を保存')+'</button></div>'+wave+'</section>';
+}
+
+module.exports={scenarioSource,scenarioPanel};
 
   },
   "src/io/grid-editor.cjs": function(require, module, exports) {
@@ -30572,7 +30631,12 @@ function install({ViewRangeMachine,TCL,ready,source,redraw,replace,notice}) {
     if(!shown?.ok)return;
     const [lo,hi]=bounds(shown.solved.ir);
     const next=span&&(span[0]>lo||span[1]<hi)?span:null;
-    if(!rangeFsm.v.chosen&&!rangeFsm.v.whole&&key(next)===key(declared(shown))){render();return;}
+    // #321 The source already says this range: only the picture returns to it.
+    if(key(next)===key(declared(shown))){
+      if(rangeFsm.v.chosen||rangeFsm.v.whole){rangeFsm.send_FOLLOW();redraw();}
+      render();
+      return;
+    }
     if(!ready()){
       notice(lang('The chart is being checked. Move the range again when it finishes.','検査中です。終わってから範囲をもう一度動かしてください。'),true);
       render();
@@ -78948,6 +79012,7 @@ exports.DppError = DppError;
     installGrid: __require('root','./src/io/grid-editor.cjs').install,
     installLanguage: __require('root', './src/io/ui-language.cjs').install,
     startSource: __require('root', './src/io/start-source.cjs').startSource,
+    scenarioView: __require('root', './src/io/scenario-view.cjs'),
     translate: __require('root', './src/io/ui-language.cjs').translate,
     editorAssist: __require('root','./src/io/editor-assist.cjs'),
     installIntentRepair: __require('root', './src/io/intent-repair-ui.cjs').install,
@@ -79184,6 +79249,8 @@ if (typeof process !== 'undefined' && process.versions && process.versions.node 
     if(!redraw)automaticFit.cancel();
     zoom = Math.max(0.35, Math.min(3, z));
     svgHost.style.transform = 'scale(' + zoom.toFixed(3) + ')';
+    // #319 Text outside a chart keeps its size.
+    svgHost.style.setProperty('--unzoom', (1 / zoom).toFixed(4));
     // A transform keeps the unscaled layout box. Give back the space a
     // zoom below 100% frees, so the preview does not scroll past the chart.
     const shrink = Math.min(0, zoom - 1);
@@ -80692,16 +80759,23 @@ if (typeof process !== 'undefined' && process.versions && process.versions.node 
     });
   }
 
+  // #319 The list stays readable at any zoom. A scenario name shows that
+  // scenario's waveform below, drawn from the source alone, without editing.
   function renderScenarios(res) {
     const label=(en,ja)=>'<span class="badge-en">'+en+'</span><span class="badge-ja">'+ja+'</span>';
     const badge=status=>'<strong style="color:var(--'+(status==='PROVED'?'pass':status==='FAIL'?'fail':'warn')+')">'+esc(status)+'</strong>';
-    svgHost.innerHTML='<section data-verification="scenarios" style="padding:18px;max-width:60ch;overflow-wrap:anywhere">'+
-      '<button data-scenario-review>'+label('Review waveforms (HTML)','波形をレビュー（HTML）')+'</button>'+
-      res.scenarios.map(s=>'<p><button data-scenario-line="'+s.line+'">'+esc(s.name)+'</button> '+badge(s.status)+
-        ' · '+label('Violations','違反')+' '+s.violations+' · '+label('Gaps','未評価')+' '+s.gaps+'</p>'+
-        s.coverageGaps.map(g=>'<div>'+esc(g.scope)+' · '+esc(g.reason)+'</div>').join('')).join('')+'</section>';
-    svgHost.querySelectorAll('[data-scenario-line]').forEach(b=>b.onclick=()=>jumpToLine(+b.dataset.scenarioLine));
+    const view=window.__TCL_RUNTIME__.scenarioView,names=res.scenarios.map(s=>s.name);
+    const picked=names.includes(svgHost.dataset.scenario)?svgHost.dataset.scenario:null;
+    const source=picked&&view.scenarioSource(lastManualValue,picked);
+    const drawn=source?TCL.renderSvg(source,{...screenView(),screen:true,theme:fsm.v.theme,embedSource:false,interactive:false}):null;
+    svgHost.innerHTML=view.scenarioPanel(res,{picked,svg:drawn?.svg||'',catalog:TCL.errors()});
+    svgHost.querySelectorAll('[data-scenario-name]').forEach(b=>b.onclick=()=>{
+      svgHost.dataset.scenario=b.dataset.scenarioName===picked?'':b.dataset.scenarioName;
+      renderScenarios(res);
+    });
+    svgHost.querySelectorAll('[data-jump-line]').forEach(b=>b.onclick=()=>jumpToLine(+b.dataset.jumpLine));
     svgHost.querySelector('[data-scenario-review]').onclick=()=>byId('report-open').click();
+    setZoom(zoom,true);
     drcSummary.innerHTML=['FAIL','INCOMPLETE','UNKNOWN','ERROR','PROVED'].flatMap(key=>{
       const count=res.drc.results.filter(r=>r.status===key).length;
       return count?[count+' '+label(key,({FAIL:'違反',INCOMPLETE:'未評価',UNKNOWN:'未確定',ERROR:'エラー',PROVED:'合格'})[key])]:[];
@@ -80715,6 +80789,8 @@ if (typeof process !== 'undefined' && process.versions && process.versions.node 
   function renderBottomWorkbench(keepSliders) {
     checkTrace.clear(svgHost);
     stopRange();
+    // #319 A scenario file has no chart to edit, so the editing tools step aside.
+    byId('right-pane').classList.toggle('scenario-file',Boolean(lastAnalysis?.scenarios));
     if (!verifier.current ||
         lastManualValue!==editor.value || !lastAnalysis?.ok) return;
     if(lastAnalysis.scenarios) return renderScenarios(lastAnalysis);

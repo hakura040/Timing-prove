@@ -23203,6 +23203,7 @@ module.exports={labels,templates};
 // Japanese text for parser and solver diagnostics. Codes, names, source and
 // DSL examples stay as written. Fix lines arrive with a "Fix: " prefix.
 const messages={
+  'Recovery overlaps the deglitch tolerance. The reset edge might not exist.':'電源の復帰がデグリッチ時間の幅と重なるため、リセットのエッジが起きるかどうか決まりません。',
   'WaveDrom requires a physical cycle, e.g. --cycle 10ns':'1周期の実時間を指定してください。',
   'Invalid view range.':'view の範囲が正しくありません。',
   'Invalid place statement.':'place check の書き方が正しくありません。','Only one place line per check is allowed.':'検査の位置は、検査1つにつき1行だけ書けます。',
@@ -23476,6 +23477,7 @@ const fixes={
   'Extend the visible region.':'表示範囲を広げてください。'
 };
 const quoted=[
+  [/^(\S+) — (.+) to (.+) overlaps deglitch (\S+)\.$/,'$1 — $2 から $3 までの間隔が、デグリッチ時間 $4 と重なります。'],
   [/^(.+) · (Min|Typ|Max|Unit) · ([^·]+)$/,(all,name,cell,why)=>{const ja=translateDiagnostic(why);return ja?name+' · '+(cell==='Unit'?'単位':cell)+' · '+ja:all;}],
   [/^Use ((?:fs|V|GHz|MHz|kHz|Hz|mV|kV|uV|%)(?:, \w+)*)$/,'使える単位: $1'],
   [/^(.+) L(\d+) latest (\S+) precedes L(\d+) earliest (\S+)\. Please reorder events\.$/,'$1: $2行目（最も遅い場合 $3）が、$4行目（最も早い場合 $5）より前になります。順序を直してください。'],
@@ -23866,6 +23868,51 @@ function linkTo(page,source) {
 }
 
 module.exports={startSource,linkTo,LIMIT};
+
+  },
+  "src/io/scenario-view.cjs": function(require, module, exports) {
+'use strict';
+const {expandScenarios}=require('../dsl/scenarios.cjs');
+const {translateDiagnostic}=require('./locale-diagnostics.cjs');
+
+// The summary of a scenario file, and the waveform of one scenario on request.
+// Every value here comes from the source and the check result. Nothing is kept.
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
+const label=(en,ja)=>'<span class="badge-en">'+en+'</span><span class="badge-ja">'+ja+'</span>';
+// The preview is not translated after drawing, so diagnostics carry both languages.
+const both=text=>label(esc(text),esc(translateDiagnostic(String(text))??text));
+const color=status=>status==='PROVED'?'pass':status==='FAIL'?'fail':'warn';
+
+// The source of one scenario as a chart of its own, or null.
+function scenarioSource(source,name) {
+  return expandScenarios(source)?.jobs?.find(job=>job.name===name)?.source??null;
+}
+
+// "L7 CODE · detail" names a line and a catalogue entry. Other reasons stay as written.
+function gap({scope,reason},catalog=[]) {
+  const [,line,code,detail]=/^L(\d+) ([A-Z][A-Z0-9_]+) · ([\s\S]*)$/.exec(String(reason))||[];
+  const where=scope==='Chart'?label('Chart','図'):esc(scope);
+  if(!line) return '<div class="scenario-gap">'+where+' · '+both(reason)+'</div>';
+  const meaning=catalog.find(entry=>entry.code===code)?.meaning;
+  return '<div class="scenario-gap">'+where+' · <button class="line-link" data-jump-line="'+line+'">L'+line+'</button> · '+
+    (meaning?both(meaning)+' ':'')+'<small>'+both(detail)+' <code>'+esc(code)+'</code></small></div>';
+}
+
+// The picked scenario, if any, is drawn below the list with the given SVG.
+function scenarioPanel(result,{picked=null,svg='',catalog=[]}={}) {
+  const rows=result.scenarios.map(s=>'<p><button data-scenario-name="'+esc(s.name)+'" aria-pressed="'+(s.name===picked)+'">'+esc(s.name)+'</button> '+
+    '<strong style="color:var(--'+color(s.status)+')">'+esc(s.status)+'</strong> · '+label('Violations','違反')+' '+s.violations+
+    ' · '+label('Gaps','未評価')+' '+s.gaps+' <button class="line-link" data-jump-line="'+s.line+'">L'+s.line+'</button></p>'+
+    s.coverageGaps.map(g=>gap(g,catalog)).join('')).join('');
+  const hint=picked?'':'<p class="scenario-hint">'+label('Choose a scenario to show its waveform.','シナリオ名を押すと、その波形を表示します。')+'</p>';
+  // A scenario that cannot be drawn says so. Its reason is listed above.
+  const body=svg||'<p class="scenario-hint">'+label('This scenario cannot be drawn. See the reason above.','このシナリオは図を描けません。理由は上の一覧を見てください。')+'</p>';
+  const wave=picked?'<div class="scenario-wave" data-scenario-wave="'+esc(picked)+'"><h3>'+esc(picked)+'</h3>'+body+'</div>':'';
+  return '<section data-verification="scenarios"><div class="scenario-summary">'+hint+rows+
+    '<button data-scenario-review>'+label('Save design review','設計レビュー資料を保存')+'</button></div>'+wave+'</section>';
+}
+
+module.exports={scenarioSource,scenarioPanel};
 
   },
   "src/io/grid-editor.cjs": function(require, module, exports) {
@@ -27334,7 +27381,12 @@ function install({ViewRangeMachine,TCL,ready,source,redraw,replace,notice}) {
     if(!shown?.ok)return;
     const [lo,hi]=bounds(shown.solved.ir);
     const next=span&&(span[0]>lo||span[1]<hi)?span:null;
-    if(!rangeFsm.v.chosen&&!rangeFsm.v.whole&&key(next)===key(declared(shown))){render();return;}
+    // #321 The source already says this range: only the picture returns to it.
+    if(key(next)===key(declared(shown))){
+      if(rangeFsm.v.chosen||rangeFsm.v.whole){rangeFsm.send_FOLLOW();redraw();}
+      render();
+      return;
+    }
     if(!ready()){
       notice(lang('The chart is being checked. Move the range again when it finishes.','検査中です。終わってから範囲をもう一度動かしてください。'),true);
       render();
@@ -75710,6 +75762,7 @@ exports.DppError = DppError;
     installGrid: __require('root','./src/io/grid-editor.cjs').install,
     installLanguage: __require('root', './src/io/ui-language.cjs').install,
     startSource: __require('root', './src/io/start-source.cjs').startSource,
+    scenarioView: __require('root', './src/io/scenario-view.cjs'),
     translate: __require('root', './src/io/ui-language.cjs').translate,
     editorAssist: __require('root','./src/io/editor-assist.cjs'),
     installIntentRepair: __require('root', './src/io/intent-repair-ui.cjs').install,
