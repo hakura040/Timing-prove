@@ -189,6 +189,20 @@ Use `transition=1..2` for a two-stage rise including the join. Omitting the sele
 - Select From or To in a check detail to highlight both tracks at typical times. Worst-case times can differ.
 - AI sync follows changes to a selected local .tpp or an .svg with embedded source. Save local edits before reloading. If the file does not respond within eight seconds, reload or disconnect and use Open.
 - After importing a TimingDesigner file, review the missing inputs and supply actual limits before verification.
+- Renaming a signal or bus in its properties also renames it in checks, including level tests inside `non_overlap(A == H, …)`, `mutex`, `cycles(…, during …)` and `while … assert`.
+- Oscilloscope CSV files with a Tektronix, Rigol or Keysight preamble keep their header and time unit. VCD real variables import as stepped voltage waveforms.
+
+## Move arrows, dimensions and notes on the chart
+
+Drag arrows, dimensions, notes, highlights, free text and check intervals directly on the chart. Times, check conditions and results stay unchanged.
+
+1. Drag the middle of a curve, a label or a note. For dimensions and check intervals, the line moves up and down and the text moves in both directions. Releasing rewrites one line of the source. Undo reverts one move at a time.
+2. With an item selected, the arrow keys move it by 1 px, or 10 px with Shift. Repeated presses count as one change.
+3. On a phone, tap an item to select it, then drag. Before you select it, dragging scrolls the chart.
+4. Press Esc during a drag or release outside the chart to leave the source unchanged. Reset to auto under the chart restores the automatic position.
+5. At a limit or the chart edge, the handle and frame change colour and a message shows the limit.
+
+Positions are saved as `shift=` and `offset=` and as one `place check "name" shift=… offset=…` line per check. Version 40.48 and earlier cannot read them.
 
 ## Export a time range
 
@@ -196,7 +210,7 @@ Use `transition=1..2` for a two-stage rise including the join. Omitting the sele
 2. Enter start and end times with units. Try 0ms to 4ms for startup in the [power cycle example](../examples/power-cycle.tpp). You can also drag the sliders. The chart changes at once. Checks always cover the full span, and violations outside the range are counted.
 3. Choose SVG or PNG under Export to save the range on screen. **Save to DSL** keeps it in your file as a `view` line. Under ★ you can save up to 16 named ranges in your browser. Reusing a name replaces its range.
 
-Both Formal and Grid support this feature. Scenario files do not. The image uses continuous time across collapsed intervals and includes arrows and dimensions with both endpoints in view. Your source and verification settings stay unchanged. Partial images omit the full-chart verdict and embedded source, so keep the .tpp file for editing.
+Both Formal and Grid support this feature. Scenario files do not. The image uses continuous time across collapsed intervals and includes arrows and dimensions with both endpoints in view. Your source and verification settings stay unchanged. Partial images omit the full-chart verdict. The SVG embeds the whole source and the time range, and reopens at the same range in the waveform editor.
 
 TimingDesigner imports respect the specified end time. When it is absent, the editor infers the end from available timing data. The warning area lists events outside the visible range.
 
@@ -209,6 +223,18 @@ For a 50ns clock starting at 0ns with a 50% duty cycle, the third falling edge i
 Grid free text needs two finite pixel coordinates and a label, for example %20 54 Label. When an annotation blocks a row edit, check the references on the annotation line shown in the diagnostic.
 
 Jitter can change which edge first passes an enable gate. Jitter or duty variation can also bring an extra edge inside the displayed interval. Recheck affected models from 40.32 or earlier, including wildcard and derived signal checks. A concrete violation gives FAIL. Incomplete coverage gives UNKNOWN. A violating example need not be the worst case.
+
+## Use it in VS Code
+
+Download the `.vsix` from [Releases](https://github.com/hakura040/Timing-prove/releases), then choose `…` → **Install from VSIX…** in the Extensions view. VS Code 1.101 or newer is required. The extension works offline.
+
+- Opening a `.tpp` shows the waveform beside it and checks as you type. Violations and inconclusive checks appear on the source line. Counterexamples and results by condition are in the `Timing-prove` panel.
+- Drag edges (several at once, with snapping to other edges), ramp ends, arrows and dimensions on the waveform. Add waveforms, arrows, dimensions and checks, or paint Grid cells.
+- **Find repairs** on a violated check proposes only values checked in all conditions.
+- Export SVG, PNG, SPICE PWL, SDC, SystemVerilog and more. Import VCD, CSV, WaveDrom, TimingDesigner and IBIS files and SVG images saved by Timing-prove.
+- AI assistants such as GitHub Copilot can run checks. Charts written by an AI are checked in all conditions before they reach the editor.
+
+Use the waveform editor (HTML version) for part libraries, the circuit review screen and project ZIP files.
 
 ## Right-click a chart
 
