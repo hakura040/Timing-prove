@@ -18,6 +18,8 @@
 
 [時間範囲を指定してPNG・SVGを出力](docs/guide.ja.md#指定した時間範囲だけを画像にする) · [Export a time range as PNG or SVG](docs/guide.en.md#export-a-time-range)
 
+**[VS Code 拡張をダウンロード / Download the VS Code extension](https://github.com/hakura040/Timing-prove/releases)** · [使い方](docs/guide.ja.md#vs-code-で使う) · [How to use](docs/guide.en.md#use-it-in-vs-code)
+
 ブラウザでタイミングチャートや FPGA の電源シーケンス図を作成し、リセット解除やセットアップ・ホールド時間の余裕を検証できます。ダウンロードは不要です。
 
 Draw timing diagrams in your browser and check FPGA power sequencing, reset timing, and setup and hold margins. No download required.
