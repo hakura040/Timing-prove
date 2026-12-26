@@ -226,7 +226,18 @@ Grid の自由テキストは %20 54 ラベル のように有限の座標と文
 
 ## VS Code で使う
 
-[Releases](https://github.com/hakura040/Timing-prove/releases) から `.vsix` をダウンロードし、VS Code の拡張機能の画面で `…` →「VSIX からのインストール…」を選びます。VS Code 1.101 以降が必要です。オフラインで動きます。
+VS Code 1.101 以降が必要です。導入後はオフラインで動きます。
+
+**マーケットプレイスから入れる（おすすめ）**
+
+1. VS Code の左端の拡張機能のアイコン（または `Ctrl+Shift+X`、macOS では `Cmd+Shift+X`）を押します。
+2. 検索欄に `Timing-prove` と入力し、発行者が `hakura040` のものを選んで「インストール」を押します。
+
+[マーケットプレイスのページ](https://marketplace.visualstudio.com/items?itemName=hakura040.timing-prove)の「Install」からも入れられます。コマンドパレット（`Ctrl+P`）に `ext install hakura040.timing-prove` と入力しても同じです。新しい版が出ると、VS Code が自動で更新します。
+
+**ファイルから入れる**
+
+社内のネットワークなどでマーケットプレイスにつながらない場合は、[Releases](https://github.com/hakura040/Timing-prove/releases) から `.vsix` をダウンロードし、拡張機能の画面で `…` →「VSIX からのインストール…」を選びます。この場合、更新は自動では届きません。
 
 - `.tpp` を開くと、横に波形を表示し、入力のたびに検査します。違反と判定できない検査は原稿の行に表示し、反例と条件別の判定は下の `Timing-prove` パネルに出ます。
 - 波形の上でエッジ（複数の一括移動と別のエッジへの吸着を含む）、ランプの終点、矢印や寸法を動かせます。波形、矢印、寸法、検査の追加と、Grid のセルの塗り分けもできます。
