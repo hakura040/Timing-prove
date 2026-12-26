@@ -226,7 +226,18 @@ Jitter can change which edge first passes an enable gate. Jitter or duty variati
 
 ## Use it in VS Code
 
-Download the `.vsix` from [Releases](https://github.com/hakura040/Timing-prove/releases), then choose `…` → **Install from VSIX…** in the Extensions view. VS Code 1.101 or newer is required. The extension works offline.
+VS Code 1.101 or newer is required. Once installed, the extension works offline.
+
+**From the Marketplace (recommended)**
+
+1. Open the Extensions view from the left bar (or press `Ctrl+Shift+X`, `Cmd+Shift+X` on macOS).
+2. Search for `Timing-prove`, choose the one published by `hakura040`, and select **Install**.
+
+You can also use **Install** on the [Marketplace page](https://marketplace.visualstudio.com/items?itemName=hakura040.timing-prove), or type `ext install hakura040.timing-prove` in Quick Open (`Ctrl+P`). VS Code updates the extension when a new version is released.
+
+**From a file**
+
+If the Marketplace is not reachable, for example on a company network, download the `.vsix` from [Releases](https://github.com/hakura040/Timing-prove/releases) and choose `…` → **Install from VSIX…** in the Extensions view. Updates then do not arrive automatically.
 
 - Opening a `.tpp` shows the waveform beside it and checks as you type. Violations and inconclusive checks appear on the source line. Counterexamples and results by condition are in the `Timing-prove` panel.
 - Drag edges (several at once, with snapping to other edges), ramp ends, arrows and dimensions on the waveform. Add waveforms, arrows, dimensions and checks, or paint Grid cells.
