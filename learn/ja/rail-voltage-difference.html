@@ -19,7 +19,7 @@
 <a href="./">技術解説</a><a href="../en/rail-voltage-difference.html" hreflang="en" lang="en">English</a></nav></header>
 <main><span class="tag">08 / 10</span>
 <h1>電源立ち上がり中の電圧差を連続時間で調べる</h1><p class="lead">定常時に VCCO と VCCAUX の差が 1.5 V でも、途中で 2.625 V を超える可能性があります。ランプの開始時刻だけを変えて調べます。</p>
-<div class="actions"><a class="primary" href="../../?lang=ja&amp;sample=voltage#play">Playground で試す</a><a download href="../../examples/voltage.tpp">原稿を保存 .tpp</a></div>
+<div class="actions"><a class="primary" href="../../download/Timing-prove.html?lang=ja#tpp=chart%20%22Rail%20difference%20during%20startup%22%20%7B%0A%20%20scale%20%7B%20region%20boot%20%3A%200ms..6ms%20width%20800px%20%7D%0A%20%20rail%20VCCAUX%20%7B%0A%20%20%20%200ms%20%3A%200V%0A%20%20%20%201ms%20%3A%20ramp%280V%20-%3E%201.8V%2C%20duration%3D2ms%29%0A%20%20%7D%0A%20%20rail%20VCCO%20%7B%0A%20%20%20%200ms%20%3A%200V%0A%20%20%20%202ms%20%3A%20ramp%280V%20-%3E%203.3V%2C%20duration%3D1ms%29%0A%20%20%7D%0A%20%20check%20%22Rail%20delta%22%20%3A%20always%20%28VCCO%20-%20VCCAUX%20%3C%3D%202.625V%29%0A%7D%0A">波形エディタで開く</a><a download href="../../examples/voltage.tpp">原稿を保存 .tpp</a></div>
 <h2>作例の読み方</h2>
 <p>VCCAUX は 1〜3 ms に 0 V から 1.8 V、VCCO は 2〜3 ms に 0 V から 3.3 V へ上がります。比較は VCCO から VCCAUX を引く片方向です。絶対値に対する制限ではありません。</p>
 <figure><div tabindex="0"><img src="../figures/voltage.svg" alt="電源立ち上がり中の電圧差を連続時間で調べる"></div><figcaption>voltage.tpp · 初期波形。狭い画面では横にスクロールできます。</figcaption></figure>

@@ -19,9 +19,9 @@
 <a href="./">技術解説</a><a href="../en/timing-diagram.html" hreflang="en" lang="en">English</a></nav></header>
 <main><span class="tag">01 / 10</span>
 <h1>タイミングチャートの作り方とセットアップ時間の計算</h1><p class="lead">クロックが 25 ns で立ち上がるとき、データをいつまでに確定させればよいでしょうか。2本の波形を描き、合格から違反に変わる境界を探します。</p>
-<div class="actions"><a class="primary" href="../../?lang=ja&amp;sample=setup#play">Playground で試す</a><a download href="../../examples/setup.tpp">原稿を保存 .tpp</a></div>
+<div class="actions"><a class="primary" href="../../download/Timing-prove.html?lang=ja#tpp=chart%20%22Data%20setup%22%20%7B%0A%20%20scale%20%7B%20region%20bit%20%3A%200ns..40ns%20width%20760px%20%7D%0A%20%20signal%20CLK%20%7B%0A%20%20%20%200ns%20%3A%20L%0A%20%20%20%2025ns%20%3A%20H%0A%20%20%20%2035ns%20%3A%20L%0A%20%20%7D%0A%20%20signal%20DATA%20%7B%0A%20%20%20%200ns%20%3A%20L%0A%20%20%20%2015ns%20%3A%20H%0A%20%20%7D%0A%20%20check%20%22Setup%22%20%3A%20%28CLK.rising%20-%20DATA.rising%29%20%3E%3D%205ns%0A%7D%0A">波形エディタで開く</a><a download href="../../examples/setup.tpp">原稿を保存 .tpp</a></div>
 <h2>作例の読み方</h2>
-<p>Playground で Setup を開きます。空の原稿から描く場合は、下の「原稿全体」をコピーして編集欄に貼り付けます。scale は表示範囲、signal は信号です。CLK は 0 ns で L、25 ns で H、35 ns で L になります。DATA は 15 ns で H になります。</p>
+<p>上の「波形エディタで開く」で Setup を開きます。空の原稿から描く場合は、下の「原稿全体」をコピーして編集欄に貼り付けます。scale は表示範囲、signal は信号です。CLK は 0 ns で L、25 ns で H、35 ns で L になります。DATA は 15 ns で H になります。</p>
 <figure><div tabindex="0"><img src="../figures/setup.svg" alt="タイミングチャートの作り方とセットアップ時間の計算"></div><figcaption>setup.tpp · 初期波形。狭い画面では横にスクロールできます。</figcaption></figure>
 <pre><code>check &quot;Setup&quot; : (CLK.rising - DATA.rising) &gt;= 5ns</code></pre>
 <p>受信側でデータが安定してからクロックまでの時間は 25 − 15 = 10 ns。ここから必要な 5 ns を引いた値が余裕です。比較に等号を含むので、最も遅い合格時刻は 20 ns です。</p>
