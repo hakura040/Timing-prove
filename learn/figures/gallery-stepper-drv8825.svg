@@ -1,0 +1,162 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1112" height="584" viewBox="0 0 1112 584" data-tcl-regions="[{&quot;x0&quot;:166,&quot;x1&quot;:1066,&quot;startNs&quot;:0,&quot;endNs&quot;:6000}]" data-tcl-ruler-y="100" data-tcl-bottom-y="366" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif">
+  <metadata>
+    <tcl:source xmlns:tcl="urn:timing-prove:source" encoding="split-cdata"><![CDATA[chart "ESP32 → DRV8825 STEP/DIR: NG AccelStepper defaults vs OK own step code" {
+  // DRV8825 (TI SLVSA73F 7.6): STEP high >= 1.9us, STEP low >= 1.9us, DIR setup >= 650ns, hold >= 650ns.
+  // NG: AccelStepper DRIVER mode step1(): DIR, then STEP high, delayMicroseconds(1) (default
+  //     _minPulseWidth, made for the A4988's 1us), then STEP low.
+  // OK: digitalWrite(DIR); delayMicroseconds(1); digitalWrite(STEP, HIGH); delayMicroseconds(2);
+  //     digitalWrite(STEP, LOW);
+  // ASSUMED: one digitalWrite() on ESP32 takes 0.2us..1us (measure it on your board).
+  param t_call = [0.2us..1us]
+
+  scale { region step : 0us..6us width 900px }
+  phase "direction change + one step" : 0.5us..6us color=#d97706
+
+  group "NG: AccelStepper defaults" {
+    signal DIR_NG (digital, dir=out) {
+      0us : L
+      1us : H
+    }
+    signal STEP_NG (digital, dir=out) {
+      0us : L
+      after DIR_NG.rising + t_call : H
+      after STEP_NG.rising + 1us + t_call : L
+    }
+  }
+  group "OK: wait after DIR, 2us pulse" {
+    signal DIR (digital, dir=out) {
+      0us : L
+      1us : H
+    }
+    signal STEP (digital, dir=out) {
+      0us : L
+      after DIR.rising + 1us + t_call : H
+      after STEP.rising + 2us + t_call : L
+    }
+  }
+
+  measure su_ng from DIR_NG.rising to STEP_NG.rising label "NG DIR setup"
+  measure w_ng from STEP_NG.rising to STEP_NG.falling label "NG STEP high"
+  measure su from DIR.rising to STEP.rising label "OK DIR setup"
+  measure w from STEP.rising to STEP.falling label "OK STEP high"
+
+  check "NG: DIR setup >= 650ns" : STEP_NG.rising - DIR_NG.rising >= 650ns
+  check "NG: STEP high >= 1.9us" : STEP_NG.falling - STEP_NG.rising >= 1.9us
+  check "OK: DIR setup >= 650ns" : STEP.rising - DIR.rising >= 650ns
+  check "OK: STEP high >= 1.9us" : STEP.falling - STEP.rising >= 1.9us
+}
+]]></tcl:source>
+  </metadata>
+  <defs>
+    <pattern id="tcl-hatch" width="6" height="6" patternTransform="rotate(45 0 0)" patternUnits="userSpaceOnUse"><rect width="6" height="6" fill="#cbd5e1" fill-opacity="0.35"/><line x1="0" y1="0" x2="0" y2="6" stroke="#64748b" stroke-width="1.2" stroke-opacity="0.65"/></pattern>
+    <marker id="tcl-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#4f46e5"/></marker>
+    <marker id="tcl-arrow-fail" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#dc2626"/></marker>
+    <marker id="tcl-causal-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#d97706"/></marker>
+  </defs>
+  <rect x="0" y="0" width="1112" height="584" fill="#ffffff"/>
+  <text x="16" y="30" font-size="15" font-weight="700" fill="#1e293b">ESP32 → DRV8825 STEP/DIR: NG AccelStepper defaults vs OK own step code</text>
+  <rect x="900" y="13" width="196" height="24" rx="12" fill="#dc2626" fill-opacity="0.14" stroke="#dc2626" stroke-width="1"/>
+  <text x="998.0" y="29" text-anchor="middle" font-size="11" font-weight="700" fill="#dc2626">2 FAIL · 2 PROVED</text>
+  <rect x="241.0" y="50" width="825.0" height="20" rx="4" fill="#d97706" fill-opacity="0.14" stroke="#d97706" stroke-width="1"/>
+  <text x="653.5" y="64.0" text-anchor="middle" font-size="10.5" font-weight="700" fill="#d97706">direction change + one step</text>
+  <line x1="166.0" y1="100" x2="1066.0" y2="100" stroke="#64748b" stroke-width="1"/>
+  <line x1="166.0" y1="100" x2="166.0" y2="366" stroke="#e2e8f0" stroke-width="1" stroke-dasharray="3,3"/>
+  <line x1="166.0" y1="95" x2="166.0" y2="100" stroke="#64748b" stroke-width="1"/>
+  <text x="166.0" y="91" text-anchor="start" font-size="10" fill="#64748b">0ns</text>
+  <line x1="316.0" y1="100" x2="316.0" y2="366" stroke="#e2e8f0" stroke-width="1" stroke-dasharray="3,3"/>
+  <line x1="316.0" y1="95" x2="316.0" y2="100" stroke="#64748b" stroke-width="1"/>
+  <text x="316.0" y="91" text-anchor="middle" font-size="10" fill="#64748b">1us</text>
+  <line x1="466.0" y1="100" x2="466.0" y2="366" stroke="#e2e8f0" stroke-width="1" stroke-dasharray="3,3"/>
+  <line x1="466.0" y1="95" x2="466.0" y2="100" stroke="#64748b" stroke-width="1"/>
+  <text x="466.0" y="91" text-anchor="middle" font-size="10" fill="#64748b">2us</text>
+  <line x1="616.0" y1="100" x2="616.0" y2="366" stroke="#e2e8f0" stroke-width="1" stroke-dasharray="3,3"/>
+  <line x1="616.0" y1="95" x2="616.0" y2="100" stroke="#64748b" stroke-width="1"/>
+  <text x="616.0" y="91" text-anchor="middle" font-size="10" fill="#64748b">3us</text>
+  <line x1="766.0" y1="100" x2="766.0" y2="366" stroke="#e2e8f0" stroke-width="1" stroke-dasharray="3,3"/>
+  <line x1="766.0" y1="95" x2="766.0" y2="100" stroke="#64748b" stroke-width="1"/>
+  <text x="766.0" y="91" text-anchor="middle" font-size="10" fill="#64748b">4us</text>
+  <line x1="916.0" y1="100" x2="916.0" y2="366" stroke="#e2e8f0" stroke-width="1" stroke-dasharray="3,3"/>
+  <line x1="916.0" y1="95" x2="916.0" y2="100" stroke="#64748b" stroke-width="1"/>
+  <text x="916.0" y="91" text-anchor="middle" font-size="10" fill="#64748b">5us</text>
+  <line x1="1066.0" y1="100" x2="1066.0" y2="366" stroke="#e2e8f0" stroke-width="1" stroke-dasharray="3,3"/>
+  <line x1="1066.0" y1="95" x2="1066.0" y2="100" stroke="#64748b" stroke-width="1"/>
+  <text x="1066.0" y="91" text-anchor="end" font-size="10" fill="#64748b">6us</text>
+  <rect x="8" y="114" width="1096" height="22" rx="4" fill="#f8fafc"/>
+  <text x="16" y="129" font-size="11" font-weight="700" fill="#64748b">NG: ACCELSTEPPER DEFAULTS</text>
+  <rect x="10" y="151.0" width="30" height="16" rx="4" fill="#0d9488" fill-opacity="0.14" stroke="#0d9488" stroke-width="0.9"/>
+  <text x="25" y="162.5" text-anchor="middle" font-size="8.5" font-weight="700" fill="#0d9488">OUT</text>
+  <text x="148" y="163.0" text-anchor="end" font-size="12" font-weight="600" fill="#1e293b"><title>DIR_NG</title>DIR_NG</text>
+  <path d="M166.0,172.0 H316.0 L320.0,146.0 H1066.0" fill="none" stroke="#0f172a" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="10" y="199.0" width="30" height="16" rx="4" fill="#0d9488" fill-opacity="0.14" stroke="#0d9488" stroke-width="0.9"/>
+  <text x="25" y="210.5" text-anchor="middle" font-size="8.5" font-weight="700" fill="#0d9488">OUT</text>
+  <text x="148" y="211.0" text-anchor="end" font-size="12" font-weight="600" fill="#1e293b"><title>STEP_NG</title>STEP_NG</text>
+  <rect x="346.0" y="194" width="120.0" height="26" fill="url(#tcl-hatch)" stroke="#0f172a" stroke-width="0.6" stroke-opacity="0.5"/>
+  <rect x="526.0" y="194" width="240.0" height="26" fill="url(#tcl-hatch)" stroke="#0f172a" stroke-width="0.6" stroke-opacity="0.5"/>
+  <path d="M166.0,220.0 H406.0 L410.0,194.0 H646.0 L650.0,220.0 H1066.0" fill="none" stroke="#0f172a" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="8" y="240" width="1096" height="22" rx="4" fill="#f8fafc"/>
+  <text x="16" y="255" font-size="11" font-weight="700" fill="#64748b">OK: WAIT AFTER DIR, 2US PULSE</text>
+  <rect x="10" y="277.0" width="30" height="16" rx="4" fill="#0d9488" fill-opacity="0.14" stroke="#0d9488" stroke-width="0.9"/>
+  <text x="25" y="288.5" text-anchor="middle" font-size="8.5" font-weight="700" fill="#0d9488">OUT</text>
+  <text x="148" y="289.0" text-anchor="end" font-size="12" font-weight="600" fill="#1e293b"><title>DIR</title>DIR</text>
+  <path d="M166.0,298.0 H316.0 L320.0,272.0 H1066.0" fill="none" stroke="#0f172a" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="10" y="325.0" width="30" height="16" rx="4" fill="#0d9488" fill-opacity="0.14" stroke="#0d9488" stroke-width="0.9"/>
+  <text x="25" y="336.5" text-anchor="middle" font-size="8.5" font-weight="700" fill="#0d9488">OUT</text>
+  <text x="148" y="337.0" text-anchor="end" font-size="12" font-weight="600" fill="#1e293b"><title>STEP</title>STEP</text>
+  <rect x="496.0" y="320" width="120.0" height="26" fill="url(#tcl-hatch)" stroke="#0f172a" stroke-width="0.6" stroke-opacity="0.5"/>
+  <rect x="826.0" y="320" width="240.0" height="26" fill="url(#tcl-hatch)" stroke="#0f172a" stroke-width="0.6" stroke-opacity="0.5"/>
+  <path d="M166.0,346.0 H556.0 L560.0,320.0 H946.0 L950.0,346.0 H1066.0" fill="none" stroke="#0f172a" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+  <g data-measure="su_ng" data-lane="0">
+<g data-extension="dashed" data-x="318" data-anchor="159" data-y="386" stroke="#4f46e5" stroke-width="1.15" stroke-dasharray="3 3" stroke-opacity=".8">
+<line x1="318" y1="159" x2="318" y2="386"/>
+</g>
+<circle data-measure-point="" cx="318" cy="159" r="3.2" fill="#4f46e5" stroke="#ffffff" stroke-width="1"/>
+<g data-extension="dashed" data-x="408" data-anchor="207" data-y="386" stroke="#4f46e5" stroke-width="1.15" stroke-dasharray="3 3" stroke-opacity=".8">
+<line x1="408" y1="207" x2="408" y2="386"/>
+</g>
+<circle data-measure-point="" cx="408" cy="207" r="3.2" fill="#4f46e5" stroke="#ffffff" stroke-width="1"/>
+  <line x1="318.0" y1="386.0" x2="408.0" y2="386.0" stroke="#4f46e5" stroke-width="1.5" marker-start="url(#tcl-arrow)" marker-end="url(#tcl-arrow)"/>
+  <rect x="418.0" y="377.0" width="268" height="17" rx="4" fill="#ffffff" fill-opacity="0.96" stroke="#4f46e5" stroke-opacity="0.35" stroke-width="0.8"/>
+  <text x="552.0" y="389.5" text-anchor="middle" font-size="10.5" font-weight="600" fill="#4f46e5"><tspan>NG DIR setup</tspan> · min/typ/max 200ns / 600ns / 1us</text>
+  </g>
+  <g data-measure="su" data-lane="1">
+<g data-extension="dashed" data-x="318" data-anchor="285" data-y="414" stroke="#4f46e5" stroke-width="1.15" stroke-dasharray="3 3" stroke-opacity=".8">
+<line x1="318" y1="285" x2="318" y2="414"/>
+</g>
+<circle data-measure-point="" cx="318" cy="285" r="3.2" fill="#4f46e5" stroke="#ffffff" stroke-width="1"/>
+<g data-extension="dashed" data-x="558" data-anchor="333" data-y="414" stroke="#4f46e5" stroke-width="1.15" stroke-dasharray="3 3" stroke-opacity=".8">
+<line x1="558" y1="333" x2="558" y2="414"/>
+</g>
+<circle data-measure-point="" cx="558" cy="333" r="3.2" fill="#4f46e5" stroke="#ffffff" stroke-width="1"/>
+  <line x1="318.0" y1="414.0" x2="558.0" y2="414.0" stroke="#4f46e5" stroke-width="1.5" marker-start="url(#tcl-arrow)" marker-end="url(#tcl-arrow)"/>
+  <rect x="568.0" y="405.0" width="259" height="17" rx="4" fill="#ffffff" fill-opacity="0.96" stroke="#4f46e5" stroke-opacity="0.35" stroke-width="0.8"/>
+  <text x="697.5" y="417.5" text-anchor="middle" font-size="10.5" font-weight="600" fill="#4f46e5"><tspan>OK DIR setup</tspan> · min/typ/max 1.2us / 1.6us / 2us</text>
+  </g>
+  <g data-measure="w_ng" data-lane="2">
+<g data-extension="dashed" data-x="408" data-anchor="207" data-y="442" stroke="#4f46e5" stroke-width="1.15" stroke-dasharray="3 3" stroke-opacity=".8">
+<line x1="408" y1="207" x2="408" y2="442"/>
+</g>
+<circle data-measure-point="" cx="408" cy="207" r="3.2" fill="#4f46e5" stroke="#ffffff" stroke-width="1"/>
+<g data-extension="dashed" data-x="648" data-anchor="207" data-y="442" stroke="#4f46e5" stroke-width="1.15" stroke-dasharray="3 3" stroke-opacity=".8">
+<line x1="648" y1="207" x2="648" y2="442"/>
+</g>
+<circle data-measure-point="" cx="648" cy="207" r="3.2" fill="#4f46e5" stroke="#ffffff" stroke-width="1"/>
+  <line x1="408.0" y1="442.0" x2="648.0" y2="442.0" stroke="#4f46e5" stroke-width="1.5" marker-start="url(#tcl-arrow)" marker-end="url(#tcl-arrow)"/>
+  <rect x="658.0" y="433.0" width="263" height="17" rx="4" fill="#ffffff" fill-opacity="0.96" stroke="#4f46e5" stroke-opacity="0.35" stroke-width="0.8"/>
+  <text x="789.5" y="445.5" text-anchor="middle" font-size="10.5" font-weight="600" fill="#4f46e5"><tspan>NG STEP high</tspan> · min/typ/max 1.2us / 1.6us / 2us</text>
+  </g>
+  <g data-measure="w" data-lane="3">
+<g data-extension="dashed" data-x="558" data-anchor="333" data-y="470" stroke="#4f46e5" stroke-width="1.15" stroke-dasharray="3 3" stroke-opacity=".8">
+<line x1="558" y1="333" x2="558" y2="470"/>
+</g>
+<circle data-measure-point="" cx="558" cy="333" r="3.2" fill="#4f46e5" stroke="#ffffff" stroke-width="1"/>
+<g data-extension="dashed" data-x="948" data-anchor="333" data-y="470" stroke="#4f46e5" stroke-width="1.15" stroke-dasharray="3 3" stroke-opacity=".8">
+<line x1="948" y1="333" x2="948" y2="470"/>
+</g>
+<circle data-measure-point="" cx="948" cy="333" r="3.2" fill="#4f46e5" stroke="#ffffff" stroke-width="1"/>
+  <line x1="558.0" y1="470.0" x2="948.0" y2="470.0" stroke="#4f46e5" stroke-width="1.5" marker-start="url(#tcl-arrow)" marker-end="url(#tcl-arrow)"/>
+  <rect x="619.0" y="461.0" width="264" height="17" rx="4" fill="#ffffff" fill-opacity="0.96" stroke="#4f46e5" stroke-opacity="0.35" stroke-width="0.8"/>
+  <text x="751.0" y="473.5" text-anchor="middle" font-size="10.5" font-weight="600" fill="#4f46e5"><tspan>OK STEP high</tspan> · min/typ/max 2.2us / 2.6us / 3us</text>
+  </g>
+<text x="16" y="504" font-size="12" fill="#dc2626">FAIL: NG: DIR setup &gt;= 650ns · worst margin -450ns · see timing detail</text>
+<text x="16" y="532" font-size="12" fill="#dc2626">FAIL: NG: STEP high &gt;= 1.9us · worst margin -700ns · see timing detail</text>
+</svg>
