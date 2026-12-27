@@ -68645,7 +68645,9 @@ function trace(net,r,copper){
     if(!l.mid)for(const {xy,layer} of vertices.values()){
       if(layer!==l.layer||!dist(l.a,xy)||!dist(l.b,xy))continue;
       const dx=l.b[0]-l.a[0],dy=l.b[1]-l.a[1],u=xy[0]-l.a[0],v=xy[1]-l.a[1];
-      if(Math.abs(dx*v-dy*u)<1e-9*l.mm&&u*dx+v*dy>0&&u*dx+v*dy<l.mm*l.mm)pts.push(xy);
+      // #344 KiCad stores 1 nm coordinates, so a point on a line at another angle
+      // than 45° or 90° can sit up to 0.7 nm off it. Allow 10 nm from the centre line.
+      if(Math.abs(dx*v-dy*u)<1e-5*l.mm&&u*dx+v*dy>0&&u*dx+v*dy<l.mm*l.mm)pts.push(xy);
     }
     pts.sort((a,b)=>dist(l.a,a)-dist(l.a,b));
     for(let i=1;i<pts.length;i++)edge(vertex(pts[i-1],l.layer,l.width),vertex(pts[i],l.layer,l.width),
