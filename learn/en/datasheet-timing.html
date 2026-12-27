@@ -1,0 +1,317 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Why it &quot;only works sometimes&quot;: reading four hobby-electronics timings from the datasheet | Timing-prove</title>
+<meta name="description" content="An LED strip that now and then shows the wrong colour. An ESP32 that only takes an upload while you hold the Boot button. A stepper motor that started missing steps after you swapped the driver. Most of these familiar symptoms come down to signal timing and voltage thresholds.">
+<link rel="canonical" href="https://hakura040.github.io/Timing-prove/learn/en/datasheet-timing.html">
+<link rel="alternate" hreflang="ja" href="https://hakura040.github.io/Timing-prove/learn/ja/datasheet-timing.html">
+<link rel="alternate" hreflang="en" href="https://hakura040.github.io/Timing-prove/learn/en/datasheet-timing.html">
+<meta property="og:title" content="Why it &quot;only works sometimes&quot;: reading four hobby-electronics timings from the datasheet">
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://hakura040.github.io/Timing-prove/learn/en/datasheet-timing.html">
+<meta property="og:description" content="An LED strip that now and then shows the wrong colour. An ESP32 that only takes an upload while you hold the Boot button. A stepper motor that started missing steps after you swapped the driver. Most of these familiar symptoms come down to signal timing and voltage thresholds.">
+<meta property="og:image" content="https://hakura040.github.io/Timing-prove/demo/preview.jpg">
+<link rel="icon" href="../../assets/mark.svg">
+<link rel="stylesheet" href="../style.css">
+<style>.ohm{font-family:Arial,Helvetica,"Segoe UI",sans-serif}blockquote{margin:1rem 0;padding:.6rem 1.2rem;border-left:4px solid var(--blue);background:white;border-radius:0 9px 9px 0}blockquote p{margin:0}h3{margin-top:1.8em}code{font:.9em ui-monospace,monospace;background:#e8ecff;padding:.1em .35em;border-radius:5px}pre code{background:none;padding:0}</style>
+</head><body>
+<header><nav><a class="logo" href="../../?lang=en"><img src="../../assets/mark.svg" alt="" width="29" height="29">Timing-prove</a>
+<a href="./">Tutorials</a><a href="../ja/datasheet-timing.html" hreflang="ja" lang="ja">日本語</a></nav></header>
+<main><span class="tag">ARTICLE</span>
+<h1>Why it &quot;only works sometimes&quot;: reading four hobby-electronics timings from the datasheet</h1>
+<p class="lead">An LED strip that now and then shows the wrong colour. An ESP32 that only takes an upload while you hold the Boot button. A stepper motor that started missing steps after you swapped the driver. Most of these familiar symptoms come down to signal <strong>timing</strong> and <strong>voltage thresholds</strong>.</p>
+<p>This article takes four common combinations, builds their waveforms from the numbers in the datasheets, and works out why they fail and how much room there is.</p>
+<h2>0. Before reading a waveform: three ideas</h2>
+<h3>Times are measured where a signal crosses a threshold</h3>
+<p>Almost every timing limit in a datasheet is a difference between the times at which signals cross a given voltage. The length of a High, for example, runs from the moment the signal rises through the input High voltage (VIH) to the moment it falls back through it. Edges take a finite time, so the measured pulse length depends a little on the voltage you measure at.</p>
+<h3>Think in worst cases, not typical values</h3>
+<p>Every part varies: oscillator frequency, resistor and capacitor tolerance, how long software takes to run. A design has to meet its limits even in the <strong>worst case</strong>, when all those spreads line up against you. In the charts in this article, the hatched bands show that spread.</p>
+<h3>&quot;It worked&quot; is not &quot;it met the specification&quot;</h3>
+<p>Outside the specification a circuit may still work for one part, at one temperature, with one length of wire. But outside the specification nothing is guaranteed. Many &quot;works on my bench, fails in another batch or in winter&quot; problems start here.</p>
+<h2>1. WS2812B: sending 0s and 1s down one wire</h2>
+<h3>How the signal works</h3>
+<p>A WS2812B (the LED sold as NeoPixel) receives its colour on a single data line, with no clock. A 0 and a 1 differ in the <strong>length of the High</strong>.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Symbol</th>
+<th>Meaning</th>
+<th>Limit (Worldsemi datasheet)</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>T0H</td>
+<td>High time of a 0</td>
+<td>0.4µs ±150ns (0.25µs to 0.55µs)</td>
+</tr>
+<tr>
+<td>T0L</td>
+<td>Low time of a 0</td>
+<td>0.85µs ±150ns (0.70µs to 1.00µs)</td>
+</tr>
+<tr>
+<td>T1H</td>
+<td>High time of a 1</td>
+<td>0.8µs ±150ns (0.65µs to 0.95µs)</td>
+</tr>
+<tr>
+<td>T1L</td>
+<td>Low time of a 1</td>
+<td>0.45µs ±150ns (0.30µs to 0.60µs)</td>
+</tr>
+<tr>
+<td>RES</td>
+<td>Low time that ends a frame (reset)</td>
+<td>more than 50µs</td>
+</tr>
+</tbody></table></div>
+<figure><div tabindex="0"><img src="../figures/gallery-ws2812b-protocol.svg" alt="The WS2812B data line"></div><figcaption>The WS2812B data line. The hatched bands are the High times the datasheet allows.On a narrow screen, scroll sideways.</figcaption></figure>
+<div class="actions"><a class="primary" href="../../download/Timing-prove.html?lang=en#tpp=chart%20%22WS2812B%20data%20line%3A%20what%20the%20datasheet%20allows%20for%20a%200%2C%20a%201%20and%20the%20reset%22%20%7B%0A%20%20%2F%2F%20Worldsemi%20WS2812B%20datasheet%20(copy%20hosted%20by%20Adafruit)%2C%20VDD%205V%3A%0A%20%20%2F%2F%20T0H%200.4us%2C%20T0L%200.85us%2C%20T1H%200.8us%2C%20T1L%200.45us%2C%20each%20%2B%2F-150ns%3B%20RES%20above%2050us.%0A%20%20%2F%2F%20The%20hatched%20band%20around%20each%20edge%20is%20the%20whole%20range%20the%20datasheet%20allows.%0A%20%20param%20t0h%20%3D%20%5B0.25us..0.4us..0.55us%5D%0A%20%20param%20t0l%20%3D%20%5B0.7us..0.85us..1.0us%5D%0A%20%20param%20t1h%20%3D%20%5B0.65us..0.8us..0.95us%5D%0A%20%20param%20t1l%20%3D%20%5B0.3us..0.45us..0.6us%5D%0A%0A%20%20scale%20%7B%0A%20%20%20%20region%20bits%20%3A%200us..2.7us%20width%20760px%0A%20%20%20%20break%20wait%20%3A%20%22%E2%89%A5%2050us%20low%22%20width%2048px%0A%20%20%20%20region%20latch%20%3A%2051.9us..52.7us%20width%20150px%0A%20%20%7D%0A%20%20phase%20%22bit%200%22%20%3A%200.1us..1.35us%20color%3D%232563eb%0A%20%20phase%20%22bit%201%22%20%3A%201.35us..2.6us%20color%3D%230d9488%0A%20%20phase%20%22reset%20(RES%20%E2%89%A5%2050us)%3A%20all%20LEDs%20show%20the%20new%20colour%22%20%3A%202.6us..52.7us%20color%3D%23d97706%0A%0A%20%20signal%20DIN%20(digital%2C%20dir%3Din)%20%7B%0A%20%20%20%200us%20%3A%20L%0A%20%20%20%200.1us%20%3A%20H%0A%20%20%20%20after%20DIN.rising(1)%20%2B%20t0h%20%3A%20L%0A%20%20%20%20after%20DIN.rising(1)%20%2B%201.25us%20%3A%20H%0A%20%20%20%20after%20DIN.rising(2)%20%2B%20t1h%20%3A%20L%0A%20%20%20%20after%20DIN.falling(2)%20%2B%2050us%20%3A%20H%0A%20%20%7D%0A%0A%20%20measure%20m0h%20from%20DIN.rising(1)%20to%20DIN.falling(1)%20label%20%22T0H%200.25..0.55us%22%0A%20%20measure%20m1h%20from%20DIN.rising(2)%20to%20DIN.falling(2)%20label%20%22T1H%200.65..0.95us%22%0A%20%20measure%20mres%20from%20DIN.falling(2)%20to%20DIN.rising(3)%20label%20%22RES%20%E2%89%A5%2050us%22%0A%20%20note%20at%200.1us%20on%20DIN%20offset%3D4%2C-14%20%3A%20%22short%20High%20%3D%200%22%0A%20%20note%20at%201.35us%20on%20DIN%20offset%3D4%2C-14%20%3A%20%22long%20High%20%3D%201%22%0A%7D%0A">Open in the waveform editor</a><a download href="../../examples/gallery-ws2812b-protocol.tpp">Save the model .tpp</a></div>
+
+<p>One bit lasts about 1.25µs (the datasheet gives TH+TL = 1.25µs ±600ns), so the data rate is about 800kbps. Each LED takes 24 bits: 8 for green, 8 for red and 8 for blue, most significant bit first. The first LED keeps the first 24 bits as its own colour, reshapes the waveform and passes the rest on to the next LED. When the line stays Low for more than 50µs, every LED shows the colour it received.</p>
+<p>The point to notice is that the allowed error is only <strong>±150ns</strong>, 15% of a microsecond.</p>
+<p><strong>Note:</strong> the WS2812B has been revised, and newer revisions need a longer Low for the reset. Check the datasheet of the part you have.</p>
+<h3>The voltage threshold: 0.7 × VDD</h3>
+<p>The other important number is the voltage the input reads as High.</p>
+<blockquote>
+<p>VIH = 0.7 × VDD (WS2812B datasheet)</p>
+</blockquote>
+<p>With the LED powered from 5V, VIH is <strong>3.5V</strong>. Unless the data line goes above that voltage, the input is not guaranteed to see a High.</p>
+<h2>2. A WS2812B on a Raspberry Pi: the 3.3V wall</h2>
+<figure><div tabindex="0"><img src="../figures/gallery-ws2812b-raspberry-pi.svg" alt="Raspberry Pi → WS2812B"></div><figcaption>Top: GPIO output. Middle: wired directly (NG). Bottom: through a 74AHCT125 (OK).On a narrow screen, scroll sideways.</figcaption></figure>
+<div class="actions"><a class="primary" href="../../download/Timing-prove.html?lang=en#tpp=chart%20%22Raspberry%20Pi%20%E2%86%92%20WS2812B%3A%20NG%20direct%20wire%20vs%20OK%2074AHCT125%22%20%7B%0A%20%20%2F%2F%20Raspberry%20Pi%20drives%20the%20LED%20strip%20with%20rpi_ws281x%20(SPI%20mode)%3A%20800kHz%2C%203%20SPI%20symbols%20per%20bit%0A%20%20%2F%2F%20at%202.4MHz%20(1%20%3D%20110%2C%200%20%3D%20100)%2C%20then%2055us%20low%20for%20reset%20(ws2811.c).%0A%20%20%2F%2F%20WS2812B%20(VDD%205V)%3A%20VIH%20%3D%200.7%20VDD%20%3D%203.5V%3B%20T0H%200.4us%2C%20T1H%200.8us%2C%20T0L%200.85us%2C%20T1L%200.45us%2C%20each%20%2B%2F-150ns%3B%0A%20%20%2F%2F%20reset%20above%2050us%20(Worldsemi%20datasheet%2C%20copy%20hosted%20by%20Adafruit).%0A%20%20%2F%2F%2074AHCT125%20at%205V%3A%20input%20VIH%202V%20(TTL%20levels)%2C%20A%20to%20Y%20delay%201ns..8.5ns%20at%2050pF%20(TI%20SCLS264R%205.5).%0A%20%20param%20t_sym%20%3D%20416.667ns%0A%20%20%2F%2F%20ASSUMED%20edge%20times%20on%20the%20wires%0A%20%20param%20t_edge%20%3D%20%5B3ns..20ns%5D%0A%20%20param%20t_pd%20%3D%20%5B1ns..8.5ns%5D%0A%0A%20%20scale%20%7B%0A%20%20%20%20region%20bits%20%3A%200ns..3000ns%20width%20780px%0A%20%20%20%20break%20reset%20%3A%20%2255us%20low%22%20width%2048px%0A%20%20%20%20region%20next%20%3A%2057.3us..58.0us%20width%20150px%0A%20%20%7D%0A%20%20phase%20%22bit%201%20(110)%22%20%3A%20100ns..1350ns%20color%3D%230d9488%0A%20%20phase%20%22bit%200%20(100)%22%20%3A%201350ns..2600ns%20color%3D%232563eb%0A%20%20phase%20%22reset%20%E2%89%A5%2050us%22%20%3A%202600ns..57.6us%20color%3D%23d97706%0A%0A%20%20group%20%22Raspberry%20Pi%20(GPIO10%20%3D%20SPI%20MOSI%2C%203.3V)%22%20%7B%0A%20%20%20%20rail%20MOSI%20(0V..3.6V%2C%20dir%3Dout)%20%7B%0A%20%20%20%20%20%20threshold%20TTL%20%3D%201.5V%20label%20%22AHCT%201.5V%22%0A%20%20%20%20%20%200ns%20%3A%200V%0A%20%20%20%20%20%20100ns%20%3A%20ramp(0V%20-%3E%203.3V%2C%20duration%3Dt_edge)%0A%20%20%20%20%20%20after%20MOSI.start%20%2B%202%20*%20t_sym%20%3A%20ramp(3.3V%20-%3E%200V%2C%20duration%3Dt_edge)%0A%20%20%20%20%20%20after%20MOSI.start%20%2B%203%20*%20t_sym%20%3A%20ramp(0V%20-%3E%203.3V%2C%20duration%3Dt_edge)%0A%20%20%20%20%20%20after%20MOSI.start%20%2B%204%20*%20t_sym%20%3A%20ramp(3.3V%20-%3E%200V%2C%20duration%3Dt_edge)%0A%20%20%20%20%20%20after%20MOSI.start%20%2B%206%20*%20t_sym%20%2B%2055us%20%3A%20ramp(0V%20-%3E%203.3V%2C%20duration%3Dt_edge)%0A%20%20%20%20%7D%0A%20%20%7D%0A%20%20group%20%22NG%3A%20wired%20directly%20(DIN%20sees%203.3V)%22%20%7B%0A%20%20%20%20rail%20DIN_DIRECT%20(0V..5.5V%2C%20dir%3Din)%20%7B%0A%20%20%20%20%20%20threshold%20VIH%20%3D%203.5V%20label%20%22VIH%22%0A%20%20%20%20%20%200ns%20%3A%200V%0A%20%20%20%20%20%20100ns%20%3A%20ramp(0V%20-%3E%203.3V%2C%20duration%3Dt_edge)%0A%20%20%20%20%20%20after%20DIN_DIRECT.start%20%2B%202%20*%20t_sym%20%3A%20ramp(3.3V%20-%3E%200V%2C%20duration%3Dt_edge)%0A%20%20%20%20%7D%0A%20%20%7D%0A%20%20group%20%22OK%3A%20through%2074AHCT125%20(DIN%20sees%205V)%22%20%7B%0A%20%20%20%20rail%20DIN%20(0V..5.5V%2C%20dir%3Din)%20%7B%0A%20%20%20%20%20%20threshold%20VIH%20%3D%203.5V%20label%20%22VIH%22%0A%20%20%20%20%20%200ns%20%3A%200V%0A%20%20%20%20%20%20after%20MOSI.cross(TTL%2Crising%2C1)%20%2B%20t_pd%20%3A%20ramp(0V%20-%3E%205V%2C%20duration%3Dt_edge)%0A%20%20%20%20%20%20after%20MOSI.cross(TTL%2Cfalling%2C1)%20%2B%20t_pd%20%3A%20ramp(5V%20-%3E%200V%2C%20duration%3Dt_edge)%0A%20%20%20%20%20%20after%20MOSI.cross(TTL%2Crising%2C2)%20%2B%20t_pd%20%3A%20ramp(0V%20-%3E%205V%2C%20duration%3Dt_edge)%0A%20%20%20%20%20%20after%20MOSI.cross(TTL%2Cfalling%2C2)%20%2B%20t_pd%20%3A%20ramp(5V%20-%3E%200V%2C%20duration%3Dt_edge)%0A%20%20%20%20%20%20after%20MOSI.cross(TTL%2Crising%2C3)%20%2B%20t_pd%20%3A%20ramp(0V%20-%3E%205V%2C%20duration%3Dt_edge)%0A%20%20%20%20%7D%0A%20%20%7D%0A%0A%20%20note%20at%20700ns%20on%20DIN_DIRECT%20offset%3D0%2C-30%20%3A%20%223.3V%20%3C%20VIH%203.5V%3A%20not%20a%20valid%20High%22%0A%20%20arrow%20from%20MOSI.cross(TTL%2Crising%2C1)%20to%20DIN.cross(VIH%2Crising%2C1)%20label%20%22t_pd%22%0A%20%20measure%20t1h%20from%20DIN.cross(VIH%2Crising%2C1)%20to%20DIN.cross(VIH%2Cfalling%2C1)%20label%20%22T1H%22%0A%20%20measure%20t0h%20from%20DIN.cross(VIH%2Crising%2C2)%20to%20DIN.cross(VIH%2Cfalling%2C2)%20label%20%22T0H%22%0A%20%20measure%20t0l%20from%20DIN.cross(VIH%2Cfalling%2C2)%20to%20DIN.cross(VIH%2Crising%2C3)%20label%20%22reset%22%0A%0A%20%20check%20%22NG%3A%20direct%20wire%20reaches%20VIH%22%20%3A%20DIN_DIRECT.cross(VIH%2Cfalling%2C1)%20-%20DIN_DIRECT.cross(VIH%2Crising%2C1)%20%3E%3D%20650ns%0A%20%20check%20%22OK%3A%20T1H%20min%200.65us%22%20%3A%20DIN.cross(VIH%2Cfalling%2C1)%20-%20DIN.cross(VIH%2Crising%2C1)%20%3E%3D%20650ns%0A%20%20check%20%22OK%3A%20T1H%20max%200.95us%22%20%3A%20DIN.cross(VIH%2Cfalling%2C1)%20-%20DIN.cross(VIH%2Crising%2C1)%20%3C%3D%20950ns%0A%20%20check%20%22OK%3A%20T1L%20min%200.30us%22%20%3A%20DIN.cross(VIH%2Crising%2C2)%20-%20DIN.cross(VIH%2Cfalling%2C1)%20%3E%3D%20300ns%0A%20%20check%20%22OK%3A%20T1L%20max%200.60us%22%20%3A%20DIN.cross(VIH%2Crising%2C2)%20-%20DIN.cross(VIH%2Cfalling%2C1)%20%3C%3D%20600ns%0A%20%20check%20%22OK%3A%20T0H%20min%200.25us%22%20%3A%20DIN.cross(VIH%2Cfalling%2C2)%20-%20DIN.cross(VIH%2Crising%2C2)%20%3E%3D%20250ns%0A%20%20check%20%22OK%3A%20T0H%20max%200.55us%22%20%3A%20DIN.cross(VIH%2Cfalling%2C2)%20-%20DIN.cross(VIH%2Crising%2C2)%20%3C%3D%20550ns%0A%20%20check%20%22OK%3A%20Reset%20%3E%2050us%22%20%3A%20DIN.cross(VIH%2Crising%2C3)%20-%20DIN.cross(VIH%2Cfalling%2C2)%20%3E%3D%2050us%0A%7D%0A">Open in the waveform editor</a><a download href="../../examples/gallery-ws2812b-raspberry-pi.tpp">Save the model .tpp</a></div>
+
+<h3>NG: wiring it straight to a GPIO</h3>
+<p>The Raspberry Pi&#39;s GPIOs run at 3.3V. A High only reaches 3.3V, so it <strong>never reaches</strong> the 3.5V a WS2812B powered from 5V needs (middle of the chart).</p>
+<p>It still lights up sometimes because a real part often switches at a lower voltage than the specification. The 3.5V figure is a guarantee, &quot;at or above this it is always High&quot;; the actual switching point may be lower. A design that depends on that can stop working with temperature, with the supply voltage (with a 5.2V LED supply, VIH is 3.64V) or from part to part. It is behind symptoms such as &quot;colours glitch now and then&quot; or &quot;only the first LED shows the wrong colour&quot;.</p>
+<h3>OK: convert to 5V with a 74AHCT125</h3>
+<p>The fix is to raise the 3.3V signal to 5V before it reaches the LED. A common choice is the 74AHCT125.</p>
+<ul>
+<li>Powered from 5V, the 74AHCT125 has an input VIH of <strong>2V</strong> (TI SN74AHCT125 datasheet). The &quot;T&quot; stands for TTL-compatible inputs, and a 3.3V signal is comfortably High for them.</li>
+<li>Its output swings up to 5V, well above the WS2812B&#39;s 3.5V (bottom of the chart).</li>
+<li>Its delay from input to output is 1ns to 8.5ns (50pF load). Rising and falling edges are delayed alike, so the pulse length hardly changes.</li>
+</ul>
+<h3>Making exact pulses on a Raspberry Pi</h3>
+<p>On a Raspberry Pi running Linux, a program that toggles a pin directly is disturbed by the operating system&#39;s interrupts. The usual way round this is to let hardware make the pulses. The rpi_ws281x library in SPI mode runs SPI at <strong>2.4MHz</strong> and sends each WS2812B bit as three SPI bits.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>WS2812B bit</th>
+<th>SPI bits sent</th>
+<th>High time</th>
+<th>Low time</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>0</td>
+<td><code>100</code></td>
+<td>417ns</td>
+<td>833ns</td>
+</tr>
+<tr>
+<td>1</td>
+<td><code>110</code></td>
+<td>833ns</td>
+<td>417ns</td>
+</tr>
+</tbody></table></div>
+<p>One SPI bit is 1/2.4MHz ≈ 417ns, so the High of a 0 is 417ns (limit 0.25µs to 0.55µs) and the High of a 1 is 833ns (limit 0.65µs to 0.95µs), both near the middle of their windows. The library ends with 55µs of Low for the reset.</p>
+<p>The chart&#39;s verdict includes the 74AHCT125 delay and the edge time on the wires (assumed 3ns to 20ns) in the worst case, and all 7 checks still pass. The smallest margin is the reset: 55.8µs against a limit of 50µs, about 5.8µs to spare. As noted above, newer WS2812B revisions need a longer reset; with those, lengthen it.</p>
+<h2>3. A WS2812B on an Arduino UNO: <code>digitalWrite</code> is too slow</h2>
+<figure><div tabindex="0"><img src="../figures/gallery-ws2812b-arduino.svg" alt="Arduino UNO → WS2812B"></div><figcaption>Top: bit-banged with digitalWrite (NG). Bottom: NeoPixel library (OK).On a narrow screen, scroll sideways.</figcaption></figure>
+<div class="actions"><a class="primary" href="../../download/Timing-prove.html?lang=en#tpp=chart%20%22Arduino%20UNO%20%E2%86%92%20WS2812B%3A%20NG%20digitalWrite%20bit-bang%20vs%20OK%20NeoPixel%20library%22%20%7B%0A%20%20%2F%2F%20Arduino%20UNO%20R3%20(5V%2C%20ATmega328P%20at%2016MHz%2C%20CSTCE16M0V53%20resonator%2C%20UNO%20Rev3e%20schematic).%0A%20%20%2F%2F%20NG%3A%20a%20hand-written%20loop%20with%20digitalWrite().%20ASSUMED%20one%20digitalWrite()%20call%20takes%203us..5us%20on%0A%20%20%2F%2F%20a%2016MHz%20AVR%20(it%20looks%20up%20the%20pin%20and%20port%20at%20run%20time)%2C%20so%20even%20the%20shortest%20High%20is%20several%20us.%0A%20%20%2F%2F%20OK%3A%20Adafruit_NeoPixel%20AVR%2016MHz%20800kHz%20code%2C%2020%20clocks%20per%20bit%20%22HHHHHxxxxxxxxLLLLLLL%22%0A%20%20%2F%2F%20(1%20%3D%2013%20clocks%20high%2C%200%20%3D%205%20clocks%20high)%2C%20show()%20then%20waits%20300us%20(canShow()).%0A%20%20%2F%2F%20WS2812B%20(VDD%205V)%3A%20VIH%200.7%20VDD%20%3D%203.5V%3B%20T0H%200.4us%2C%20T1H%200.8us%2C%20T0L%200.85us%2C%20T1L%200.45us%2C%20each%20%2B%2F-150ns.%0A%20%20%2F%2F%20ASSUMED%3A%20resonator%20%2B%2F-0.5%25%2C%20edge%20time%20on%20the%20wire%203ns..20ns.%0A%20%20param%20clk%20%3D%20%5B62.19ns..62.81ns%5D%0A%20%20param%20t_edge%20%3D%20%5B3ns..20ns%5D%0A%20%20param%20t_dw%20%3D%20%5B3us..5us%5D%0A%0A%20%20scale%20%7B%20region%20bits%20%3A%200us..16us%20width%20900px%20%7D%0A%20%20phase%20%22bit%201%20then%20bit%200%22%20%3A%200.1us..16us%20color%3D%232563eb%0A%0A%20%20group%20%22NG%3A%20digitalWrite()%20loop%20(pin%206)%22%20%7B%0A%20%20%20%20rail%20D6_NG%20(0V..5.5V%2C%20dir%3Dout)%20%7B%0A%20%20%20%20%20%20threshold%20VIH%20%3D%203.5V%20label%20%22VIH%22%0A%20%20%20%20%20%200us%20%3A%200V%0A%20%20%20%20%20%20100ns%20%3A%20ramp(0V%20-%3E%205V%2C%20duration%3Dt_edge)%0A%20%20%20%20%20%20after%20D6_NG.start%20%2B%20t_dw%20%3A%20ramp(5V%20-%3E%200V%2C%20duration%3Dt_edge)%0A%20%20%20%20%20%20after%20D6_NG.start%20%2B%202%20*%20t_dw%20%3A%20ramp(0V%20-%3E%205V%2C%20duration%3Dt_edge)%0A%20%20%20%20%20%20after%20D6_NG.start%20%2B%203%20*%20t_dw%20%3A%20ramp(5V%20-%3E%200V%2C%20duration%3Dt_edge)%0A%20%20%20%20%7D%0A%20%20%7D%0A%20%20group%20%22OK%3A%20Adafruit%20NeoPixel%20library%20(pin%206)%22%20%7B%0A%20%20%20%20rail%20D6%20(0V..5.5V%2C%20dir%3Dout)%20%7B%0A%20%20%20%20%20%20threshold%20VIH%20%3D%203.5V%20label%20%22VIH%22%0A%20%20%20%20%20%200us%20%3A%200V%0A%20%20%20%20%20%20100ns%20%3A%20ramp(0V%20-%3E%205V%2C%20duration%3Dt_edge)%0A%20%20%20%20%20%20after%20D6.start%20%2B%2013%20*%20clk%20%3A%20ramp(5V%20-%3E%200V%2C%20duration%3Dt_edge)%0A%20%20%20%20%20%20after%20D6.start%20%2B%2020%20*%20clk%20%3A%20ramp(0V%20-%3E%205V%2C%20duration%3Dt_edge)%0A%20%20%20%20%20%20after%20D6.start%20%2B%2025%20*%20clk%20%3A%20ramp(5V%20-%3E%200V%2C%20duration%3Dt_edge)%0A%20%20%20%20%7D%0A%20%20%7D%0A%20%20note%20at%202us%20on%20D6_NG%20offset%3D0%2C-14%20%3A%20%22every%20High%20lasts%20one%20digitalWrite()%20call%3A%203us%20or%20more%22%0A%20%20note%20at%202us%20on%20D6%20offset%3D20%2C-6%20%3A%20%221%20%3D%2013%20clocks%2C%200%20%3D%205%20clocks%22%0A%20%20measure%20ng%20from%20D6_NG.cross(VIH%2Crising%2C2)%20to%20D6_NG.cross(VIH%2Cfalling%2C2)%20label%20%22NG%20T0H%22%0A%20%20measure%20ok%20from%20D6.cross(VIH%2Crising%2C2)%20to%20D6.cross(VIH%2Cfalling%2C2)%20label%20%22OK%20T0H%22%0A%0A%20%20check%20%22NG%3A%20T0H%20max%200.55us%22%20%3A%20D6_NG.cross(VIH%2Cfalling%2C2)%20-%20D6_NG.cross(VIH%2Crising%2C2)%20%3C%3D%20550ns%0A%20%20check%20%22NG%3A%20T1H%20max%200.95us%22%20%3A%20D6_NG.cross(VIH%2Cfalling%2C1)%20-%20D6_NG.cross(VIH%2Crising%2C1)%20%3C%3D%20950ns%0A%20%20check%20%22OK%3A%20T1H%200.65us..%22%20%3A%20D6.cross(VIH%2Cfalling%2C1)%20-%20D6.cross(VIH%2Crising%2C1)%20%3E%3D%20650ns%0A%20%20check%20%22OK%3A%20T1H%20..0.95us%22%20%3A%20D6.cross(VIH%2Cfalling%2C1)%20-%20D6.cross(VIH%2Crising%2C1)%20%3C%3D%20950ns%0A%20%20check%20%22OK%3A%20T1L%200.30us..%22%20%3A%20D6.cross(VIH%2Crising%2C2)%20-%20D6.cross(VIH%2Cfalling%2C1)%20%3E%3D%20300ns%0A%20%20check%20%22OK%3A%20T1L%20..0.60us%22%20%3A%20D6.cross(VIH%2Crising%2C2)%20-%20D6.cross(VIH%2Cfalling%2C1)%20%3C%3D%20600ns%0A%20%20check%20%22OK%3A%20T0H%200.25us..%22%20%3A%20D6.cross(VIH%2Cfalling%2C2)%20-%20D6.cross(VIH%2Crising%2C2)%20%3E%3D%20250ns%0A%20%20check%20%22OK%3A%20T0H%20..0.55us%22%20%3A%20D6.cross(VIH%2Cfalling%2C2)%20-%20D6.cross(VIH%2Crising%2C2)%20%3C%3D%20550ns%0A%7D%0A">Open in the waveform editor</a><a download href="../../examples/gallery-ws2812b-arduino.tpp">Save the model .tpp</a></div>
+
+<p>The Arduino UNO runs at 5V, so voltage is not the problem. Speed is.</p>
+<h3>NG: making the pulses with <code>digitalWrite</code></h3>
+<pre><code class="language-cpp">digitalWrite(6, HIGH);
+digitalWrite(6, LOW);   // hoping for a 0.4µs High...
+</code></pre>
+<p>On every call, Arduino&#39;s <code>digitalWrite</code> looks up the port and bit for the pin number and checks the PWM setting before writing. On a 16MHz UNO one call takes a few microseconds (the chart assumes 3µs to 5µs; measure the real value with an oscilloscope).</p>
+<p>So however you write it, a High lasts several microseconds. The High of a 0 may be at most 0.55µs: you are <strong>out by a factor of ten</strong>. The LEDs either see every bit as a 1 or read nothing at all.</p>
+<h3>OK: a library that times pulses by counting instructions</h3>
+<p>The Adafruit NeoPixel library makes the pulses in AVR assembly, counting how long each instruction takes. On a 16MHz UNO one clock is 62.5ns, and each bit takes 20 clocks (1.25µs).</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Bit</th>
+<th>High</th>
+<th>Low</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>0</td>
+<td>5 clocks = 312.5ns</td>
+<td>15 clocks = 937.5ns</td>
+</tr>
+<tr>
+<td>1</td>
+<td>13 clocks = 812.5ns</td>
+<td>7 clocks = 437.5ns</td>
+</tr>
+</tbody></table></div>
+<p>The UNO&#39;s clock comes from a ceramic resonator, which is less exact than a crystal. The chart assumes ±0.5% error and includes the edge time on the wire in the worst case. The smallest margin is the High of a 0: 297.85ns at worst against a limit of 250ns, about 48ns to spare.</p>
+<p><strong>Watch for the side effect:</strong> the library turns off interrupts while it sends, so that nothing disturbs the timing. With many LEDs the transfer takes a while (24 bits × 1.25µs = 30µs per LED), and during it <code>millis()</code> stops counting and serial input is not received.</p>
+<h2>4. ESP32 automatic upload: two wires and one capacitor</h2>
+<figure><div tabindex="0"><img src="../figures/gallery-esp32-upload.svg" alt="ESP32 upload"></div><figcaption>DTR and RTS as written by the tool, and EN without (NG) and with (OK) a capacitor.On a narrow screen, scroll sideways.</figcaption></figure>
+<div class="actions"><a class="primary" href="../../download/Timing-prove.html?lang=en#tpp=chart%20%22ESP32%20upload%20from%20Arduino%20IDE%3A%20NG%20EN%20without%20a%20capacitor%20vs%20OK%20DevKitC%20RC%22%20%7B%0A%20%20%2F%2F%20Board%3A%20Espressif%20ESP32-DevKitC%20V4%20schematic%20(2017-12-08).%20The%20CP2102N%20DTR%2FRTS%20lines%20drive%20Q1%2FQ2%3A%0A%20%20%2F%2F%20(DTR%2CRTS)%20%3D%20(1%2C0)%20holds%20EN%20low%2C%20(0%2C1)%20holds%20IO0%20low%2C%20(0%2C0)%20and%20(1%2C1)%20release%20both.%0A%20%20%2F%2F%20EN%3A%20R11%2010k%20to%203.3V%20with%20C9%200.1uF%20%2B%20C14%200.1uF%20to%20GND.%0A%20%20%2F%2F%20Upload%20tool%3A%20esptool%20classic%20reset%20(esp_pylib%201.2.1)%3A%20hold%20reset%200.1s%2C%20write%20DTR%20then%20RTS%0A%20%20%2F%2F%20one%20at%20a%20time%2C%20release%20IO0%200.05s%20later.%0A%20%20%2F%2F%20ESP32%20datasheet%20v5.3%3A%20VIH_nRST%200.75%20x%20VDD%20(Table%205-3)%2C%20strapping%20setup%200ms%20and%20hold%201ms%20(Table%203-2).%0A%20%20param%20t_hold%20%3D%20100ms%0A%20%20%2F%2F%20ASSUMED%3A%20time%20between%20the%20two%20USB%20writes%2C%20up%20to%20one%201ms%20USB%20frame%0A%20%20param%20t_gap%20%3D%20%5B0ms..1ms%5D%0A%20%20%2F%2F%20R11%205%25%2C%20C9%20%2B%20C14%2010%25%0A%20%20param%20t_rc%20%3D%20%5B1.71ms..2.31ms%5D%0A%20%20%2F%2F%20NG%3A%2010k%20pull-up%20only.%20ASSUMED%20stray%20capacitance%20gives%20tau%200.05us..1us%0A%20%20param%20t_rc_ng%20%3D%20%5B0.05us..1us%5D%0A%0A%20%20scale%20%7B%0A%20%20%20%20region%20start%20%3A%200ms..1ms%20width%20120px%0A%20%20%20%20break%20held%20%3A%20%22~100ms%20in%20reset%22%20width%2040px%0A%20%20%20%20region%20boot%20%3A%2099.8ms..112.5ms%20width%20760px%0A%20%20%20%20break%20run%20%3A%20%22~37ms%22%20width%2040px%0A%20%20%20%20region%20done%20%3A%20149.8ms..152ms%20width%20140px%0A%20%20%7D%0A%20%20phase%20%22EN%20held%20low%22%20%3A%200ms..100ms%20color%3D%2364748b%0A%20%20phase%20%22EN%20rises%22%20%3A%20100ms..103ms%20color%3D%230d9488%0A%20%20phase%20%22download%20mode%2C%20IO0%20held%22%20%3A%20103ms..152ms%20color%3D%232563eb%0A%0A%20%20group%20%22USB-UART%20(CP2102N)%20%C2%B7%20written%20by%20esptool%20%2F%20Arduino%20IDE%22%20%7B%0A%20%20%20%20signal%20DTR%20(digital%2C%20dir%3Dout)%20%7B%0A%20%20%20%20%20%200ms%20%3A%20H%0A%20%20%20%20%20%20at%20t_hold%20%3A%20L%0A%20%20%20%20%20%20after%20RTS.rising(1)%20%2B%2050ms%20%3A%20H%0A%20%20%20%20%7D%0A%20%20%20%20signal%20RTS%20(digital%2C%20dir%3Dout)%20%7B%0A%20%20%20%20%20%200ms%20%3A%20L%0A%20%20%20%20%20%20after%20DTR.falling(1)%20%2B%20t_gap%20%3A%20H%0A%20%20%20%20%7D%0A%20%20%7D%0A%20%20group%20%22Strapping%20pin%20(same%20in%20both)%22%20%7B%0A%20%20%20%20signal%20IO0%20(digital%2C%20dir%3Din)%20%7B%0A%20%20%20%20%20%200ms%20%3A%20H%0A%20%20%20%20%20%20after%20RTS.rising(1)%20%3A%20L%0A%20%20%20%20%20%20after%20DTR.rising(1)%20%3A%20H%0A%20%20%20%20%7D%0A%20%20%7D%0A%20%20group%20%22NG%3A%20EN%20with%20the%2010k%20pull-up%20only%22%20%7B%0A%20%20%20%20rail%20EN_NG%20(0V..3.6V%2C%20dir%3Din)%20%7B%0A%20%20%20%20%20%20threshold%20VIH%20%3D%202.475V%20label%20%22VIH%22%0A%20%20%20%20%20%200ms%20%3A%200V%0A%20%20%20%20%20%20after%20DTR.falling(1)%20%3A%20exp(0V%20-%3E%203.3V%2C%20tau%3Dt_rc_ng)%0A%20%20%20%20%7D%0A%20%20%7D%0A%20%20group%20%22OK%3A%20EN%20with%2010k%20and%200.2uF%20(DevKitC)%22%20%7B%0A%20%20%20%20rail%20EN%20(0V..3.6V%2C%20dir%3Din)%20%7B%0A%20%20%20%20%20%20threshold%20VIH%20%3D%202.475V%20label%20%22VIH%20(0.75%20VDD)%22%0A%20%20%20%20%20%200ms%20%3A%200V%0A%20%20%20%20%20%20after%20DTR.falling(1)%20%3A%20exp(0V%20-%3E%203.3V%2C%20tau%3Dt_rc%2C%20duration%3D12ms)%0A%20%20%20%20%7D%0A%20%20%7D%0A%0A%20%20note%20at%20100ms%20on%20EN_NG%20offset%3D30%2C-10%20%3A%20%22EN%20is%20High%20before%20IO0%20goes%20Low%3A%20normal%20boot%2C%20upload%20fails%22%0A%20%20note%20at%20100ms%20on%20EN%20offset%3D10%2C-12%20%3A%20%22DTR%3DRTS%3D0%3A%20both%20transistors%20off%2C%20EN%20starts%20to%20rise%22%0A%20%20note%20at%20150ms%20on%20IO0%20offset%3D-20%2C-14%20%3A%20%22IO0%20released%20after%2050ms%22%0A%20%20arrow%20from%20DTR.falling(1)%20to%20EN.start%0A%20%20arrow%20from%20RTS.rising(1)%20to%20IO0.falling%0A%20%20measure%20gap%20from%20DTR.falling(1)%20to%20RTS.rising(1)%20label%20%22USB%20write%20gap%22%0A%20%20measure%20su%20from%20IO0.falling%20to%20EN.cross(VIH%2Crising%2C1)%20label%20%22IO0%20low%20before%20EN%20high%20(tSU%20%E2%89%A5%200)%22%0A%20%20measure%20hd%20from%20EN.cross(VIH%2Crising%2C1)%20to%20IO0.rising%20label%20%22IO0%20hold%20(tH%20%E2%89%A5%201ms)%22%0A%0A%20%20check%20%22NG%3A%20IO0%20low%20before%20EN%20is%20high%22%20%3A%20EN_NG.cross(VIH%2Crising%2C1)%20-%20IO0.falling%20%3E%3D%200ms%0A%20%20check%20%22OK%3A%20IO0%20low%20before%20EN%20is%20high%20(tSU)%22%20%3A%20EN.cross(VIH%2Crising%2C1)%20-%20IO0.falling%20%3E%3D%200ms%0A%20%20check%20%22OK%3A%20IO0%20held%20after%20EN%20is%20high%20(tH)%22%20%3A%20IO0.rising%20-%20EN.cross(VIH%2Crising%2C1)%20%3E%3D%201ms%0A%7D%0A">Open in the waveform editor</a><a download href="../../examples/gallery-esp32-upload.tpp">Save the model .tpp</a></div>
+
+<h3>How the ESP32 enters upload mode</h3>
+<p>At the moment its reset is released, the ESP32 reads the voltage on GPIO0 (IO0) and decides how to start.</p>
+<ul>
+<li>IO0 High: run the program in flash (normal boot)</li>
+<li>IO0 Low: wait for a program over serial (download mode)</li>
+</ul>
+<p>A pin read at start-up like this is called a <strong>strapping pin</strong>. The ESP32 datasheet (v5.3, table 3-2) sets the timing of the read.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Symbol</th>
+<th>Meaning</th>
+<th>Minimum</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>tSU</td>
+<td>Time IO0 must be settled before reset is released (CHIP_PU = EN goes High) (datasheet figure 3-1)</td>
+<td>0ms</td>
+</tr>
+<tr>
+<td>tH</td>
+<td>Time IO0 must be held after reset is released</td>
+<td>1ms</td>
+</tr>
+</tbody></table></div>
+<p>In other words, the ESP32 enters download mode if <strong>IO0 is already Low at the moment EN goes High, and stays Low for at least 1ms after</strong>. EN counts as High above 0.75 × VDD, 2.475V on a 3.3V supply.</p>
+<h3>How the automatic upload circuit works</h3>
+<p>You can upload without pressing buttons because the USB-to-serial chip&#39;s two control lines, DTR and RTS, are used. On the ESP32-DevKitC, two transistors connect these two lines to EN and IO0.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>DTR and RTS</th>
+<th>EN</th>
+<th>IO0</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Only one active (combination A)</td>
+<td>held Low (in reset)</td>
+<td>released</td>
+</tr>
+<tr>
+<td>Only the other active (combination B)</td>
+<td>released</td>
+<td>held Low</td>
+</tr>
+<tr>
+<td>Both inactive, or both active</td>
+<td>released</td>
+<td>released</td>
+</tr>
+</tbody></table></div>
+<p>Releasing both when both are active is deliberate: a terminal program that asserts both lines at once does not leave the ESP32 stuck in reset.</p>
+<p>The upload tool (esptool) does this:</p>
+<ol>
+<li>Set combination A and hold EN Low (about 100ms).</li>
+<li>Set combination B: release EN and hold IO0 Low.</li>
+<li>Release IO0 about 50ms later.</li>
+</ol>
+<p>Step 2 is the problem. Over USB serial, DTR and RTS cannot change at the same instant; they are written <strong>one at a time</strong>. After the first write the lines pass for a moment through &quot;both inactive&quot;. At that moment EN is released and starts to rise, but IO0 is not Low yet. How long until the second write pulls IO0 Low depends on the USB traffic (the chart assumes up to 1ms).</p>
+<h3>NG: EN with only a pull-up resistor</h3>
+<p>On a home-made board where EN only has a 10k<span class="ohm">Ω</span> pull-up, the only thing slowing EN is the small stray capacitance, and it goes High in under 1µs. Reset is released before IO0 goes Low, so the ESP32 boots normally (middle of the chart). If the gap between the two USB writes happens to be short, it can still work, which produces the symptoms &quot;uploads sometimes work and sometimes don&#39;t&quot; and &quot;it only uploads while I hold the Boot button&quot;.</p>
+<h3>OK: add a capacitor on EN</h3>
+<p>On the ESP32-DevKitC, EN has a 10k<span class="ohm">Ω</span> pull-up and two 0.1µF capacitors (0.2µF in total). The time constant is</p>
+<blockquote>
+<p>τ = R × C = 10k<span class="ohm">Ω</span> × 0.2µF = 2ms</p>
+</blockquote>
+<p>EN rises as V(t) = 3.3V × (1 − e^(−t/τ)), so it reaches the threshold of 0.75 × 3.3V after</p>
+<blockquote>
+<p>t = τ × ln(1 / (1 − 0.75)) = τ × ln 4 ≈ 1.39 τ ≈ 2.8ms</p>
+</blockquote>
+<p>With ±5% on the resistor and ±10% on the capacitors it still takes 2.4ms to 3.2ms. Even with a 1ms gap between the USB writes, IO0 is Low <strong>at least 1.37ms before</strong> EN goes High. IO0 is then held for about 47ms, far more than the 1ms (tH) required (bottom of the chart).</p>
+<p>The capacitor also holds the chip in reset while the supply settles at power-up. Espressif&#39;s hardware design guidelines (schematic checklist, &quot;Chip Power-up and Reset Timing&quot;) advise an RC delay circuit on EN (CHIP_PU) and give <strong>R = 10k<span class="ohm">Ω</span>, C = 1µF</strong> as the usual values, adding that they should be adjusted to the actual power supply.</p>
+<p>So the DevKitC&#39;s 0.2µF is smaller than the recommendation. What happens to automatic upload with the recommended 1µF? The time constant becomes 10ms and EN reaches the threshold about 14ms after release (12ms to 16ms with tolerances). IO0 is held for about 50ms, so it stays Low for more than 30ms after EN goes High, again far more than the 1ms required.</p>
+<p>Make the capacitor too large, though, and the upload fails. With a time constant of 30ms to 40ms (about 3µF to 4µF with 10k<span class="ohm">Ω</span>), the upload tool releases IO0 before EN reaches its threshold. By the time reset is released IO0 is High again, and the chip boots normally. <strong>The EN capacitor has a window: it can be too small and it can be too large.</strong></p>
+<p>The guidelines also warn that RC alone may not be enough when the supply rises slowly (for example while a battery charges), when power is switched on and off often, or when the supply is unstable, and recommend a supply supervisor (threshold around 3.0V) to reset the chip. On your own boards, do not leave out the RC circuit on EN.</p>
+<h2>5. Stepper drivers: how the A4988 and DRV8825 differ</h2>
+<figure><div tabindex="0"><img src="../figures/gallery-stepper-drv8825.svg" alt="ESP32 → DRV8825"></div><figcaption>Top: AccelStepper defaults (NG). Bottom: a wait after DIR and a 2µs pulse (OK).On a narrow screen, scroll sideways.</figcaption></figure>
+<div class="actions"><a class="primary" href="../../download/Timing-prove.html?lang=en#tpp=chart%20%22ESP32%20%E2%86%92%20DRV8825%20STEP%2FDIR%3A%20NG%20AccelStepper%20defaults%20vs%20OK%20own%20step%20code%22%20%7B%0A%20%20%2F%2F%20DRV8825%20(TI%20SLVSA73F%207.6)%3A%20STEP%20high%20%3E%3D%201.9us%2C%20STEP%20low%20%3E%3D%201.9us%2C%20DIR%20setup%20%3E%3D%20650ns%2C%20hold%20%3E%3D%20650ns.%0A%20%20%2F%2F%20NG%3A%20AccelStepper%20DRIVER%20mode%20step1()%3A%20DIR%2C%20then%20STEP%20high%2C%20delayMicroseconds(1)%20(default%0A%20%20%2F%2F%20%20%20%20%20_minPulseWidth%2C%20made%20for%20the%20A4988's%201us)%2C%20then%20STEP%20low.%0A%20%20%2F%2F%20OK%3A%20digitalWrite(DIR)%3B%20delayMicroseconds(1)%3B%20digitalWrite(STEP%2C%20HIGH)%3B%20delayMicroseconds(2)%3B%0A%20%20%2F%2F%20%20%20%20%20digitalWrite(STEP%2C%20LOW)%3B%0A%20%20%2F%2F%20ASSUMED%3A%20one%20digitalWrite()%20on%20ESP32%20takes%200.2us..1us%20(measure%20it%20on%20your%20board).%0A%20%20param%20t_call%20%3D%20%5B0.2us..1us%5D%0A%0A%20%20scale%20%7B%20region%20step%20%3A%200us..6us%20width%20900px%20%7D%0A%20%20phase%20%22direction%20change%20%2B%20one%20step%22%20%3A%200.5us..6us%20color%3D%23d97706%0A%0A%20%20group%20%22NG%3A%20AccelStepper%20defaults%22%20%7B%0A%20%20%20%20signal%20DIR_NG%20(digital%2C%20dir%3Dout)%20%7B%0A%20%20%20%20%20%200us%20%3A%20L%0A%20%20%20%20%20%201us%20%3A%20H%0A%20%20%20%20%7D%0A%20%20%20%20signal%20STEP_NG%20(digital%2C%20dir%3Dout)%20%7B%0A%20%20%20%20%20%200us%20%3A%20L%0A%20%20%20%20%20%20after%20DIR_NG.rising%20%2B%20t_call%20%3A%20H%0A%20%20%20%20%20%20after%20STEP_NG.rising%20%2B%201us%20%2B%20t_call%20%3A%20L%0A%20%20%20%20%7D%0A%20%20%7D%0A%20%20group%20%22OK%3A%20wait%20after%20DIR%2C%202us%20pulse%22%20%7B%0A%20%20%20%20signal%20DIR%20(digital%2C%20dir%3Dout)%20%7B%0A%20%20%20%20%20%200us%20%3A%20L%0A%20%20%20%20%20%201us%20%3A%20H%0A%20%20%20%20%7D%0A%20%20%20%20signal%20STEP%20(digital%2C%20dir%3Dout)%20%7B%0A%20%20%20%20%20%200us%20%3A%20L%0A%20%20%20%20%20%20after%20DIR.rising%20%2B%201us%20%2B%20t_call%20%3A%20H%0A%20%20%20%20%20%20after%20STEP.rising%20%2B%202us%20%2B%20t_call%20%3A%20L%0A%20%20%20%20%7D%0A%20%20%7D%0A%0A%20%20measure%20su_ng%20from%20DIR_NG.rising%20to%20STEP_NG.rising%20label%20%22NG%20DIR%20setup%22%0A%20%20measure%20w_ng%20from%20STEP_NG.rising%20to%20STEP_NG.falling%20label%20%22NG%20STEP%20high%22%0A%20%20measure%20su%20from%20DIR.rising%20to%20STEP.rising%20label%20%22OK%20DIR%20setup%22%0A%20%20measure%20w%20from%20STEP.rising%20to%20STEP.falling%20label%20%22OK%20STEP%20high%22%0A%0A%20%20check%20%22NG%3A%20DIR%20setup%20%3E%3D%20650ns%22%20%3A%20STEP_NG.rising%20-%20DIR_NG.rising%20%3E%3D%20650ns%0A%20%20check%20%22NG%3A%20STEP%20high%20%3E%3D%201.9us%22%20%3A%20STEP_NG.falling%20-%20STEP_NG.rising%20%3E%3D%201.9us%0A%20%20check%20%22OK%3A%20DIR%20setup%20%3E%3D%20650ns%22%20%3A%20STEP.rising%20-%20DIR.rising%20%3E%3D%20650ns%0A%20%20check%20%22OK%3A%20STEP%20high%20%3E%3D%201.9us%22%20%3A%20STEP.falling%20-%20STEP.rising%20%3E%3D%201.9us%0A%7D%0A">Open in the waveform editor</a><a download href="../../examples/gallery-stepper-drv8825.tpp">Save the model .tpp</a></div>
+
+<h3>STEP and DIR</h3>
+<p>The A4988 and DRV8825 drive a stepper motor with two lines.</p>
+<ul>
+<li><strong>DIR</strong>: the direction of rotation</li>
+<li><strong>STEP</strong>: each rising edge advances one step (or microstep)</li>
+</ul>
+<p>The driver reads DIR on the rising edge of STEP, so DIR must be settled before STEP rises and held for a while after (setup and hold time). STEP pulses also have a minimum length.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Limit</th>
+<th>A4988 (Allegro, Rev. 8)</th>
+<th>DRV8825 (TI, SLVSA73F)</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>STEP High time</td>
+<td>1µs or more</td>
+<td><strong>1.9µs or more</strong></td>
+</tr>
+<tr>
+<td>STEP Low time</td>
+<td>1µs or more</td>
+<td><strong>1.9µs or more</strong></td>
+</tr>
+<tr>
+<td>DIR setup time</td>
+<td>200ns or more</td>
+<td><strong>650ns or more</strong></td>
+</tr>
+<tr>
+<td>DIR hold time</td>
+<td>200ns or more</td>
+<td><strong>650ns or more</strong></td>
+</tr>
+</tbody></table></div>
+<p>Both drivers are sold on modules with nearly the same pinout and are often swapped for each other. The DRV8825, however, needs pulses about twice as long as the A4988.</p>
+<h3>NG: using A4988 settings on a DRV8825</h3>
+<p>The AccelStepper library, widely used with Arduino, sets STEP High, waits <code>delayMicroseconds(1)</code> and sets it Low again. That 1µs default matches the A4988. It also sets STEP High straight after writing DIR.</p>
+<p>On an Arduino UNO, <code>digitalWrite</code> itself takes a few microseconds, so the pulse ends up longer and a DRV8825 may still work. On a faster microcontroller such as the ESP32, <code>digitalWrite</code> is quick (the chart assumes 0.2µs to 1µs), and:</p>
+<ul>
+<li>STEP High is 1.2µs at worst, short of 1.9µs (−0.7µs)</li>
+<li>DIR to STEP is 0.2µs at worst, short of 650ns (−0.45µs)</li>
+</ul>
+<p>This is behind symptoms like &quot;it worked on the UNO but misses steps on the ESP32&quot; and &quot;it is one step off right after changing direction&quot;.</p>
+<h3>OK: wait after DIR and lengthen the pulse</h3>
+<pre><code class="language-cpp">digitalWrite(DIR_PIN, dir);
+delayMicroseconds(1);        // DIR setup time
+digitalWrite(STEP_PIN, HIGH);
+delayMicroseconds(2);        // DRV8825 needs 1.9µs or more
+digitalWrite(STEP_PIN, LOW);
+</code></pre>
+<p>Now, even in the worst case, STEP High is 2.2µs and DIR to STEP is 1.2µs, and both meet the limits. With AccelStepper, <code>setMinPulseWidth(2)</code> fixes the pulse length. The time from DIR to STEP, however, is fixed inside the library, so take care when changing direction.</p>
+<p><strong>Also:</strong> after leaving sleep, the DRV8825 needs 1.7ms (tWAKE in the datasheet) before it accepts STEP. The A4988 datasheet likewise says to wait 1ms after leaving sleep, for the charge pump to settle, before sending a step. After power-up, or after putting the driver to sleep to save power, wait this long before stepping.</p>
+<h2>Summary: how to read a datasheet to avoid these problems</h2>
+<ol>
+<li><strong>Check what each time is measured against.</strong> Times are defined where a signal crosses a threshold such as VIH.</li>
+<li><strong>Check the voltage thresholds.</strong> When you connect a 3.3V microcontroller to a 5V part, always check the part&#39;s VIH.</li>
+<li><strong>Think in minimums and maximums.</strong> Check the case where oscillator, resistor, capacitor and software spreads all line up against you.</li>
+<li><strong>When you change the microcontroller or the driver, check the timing again.</strong> A faster microcontroller can make a pulse that was long enough by chance too short.</li>
+<li><strong>Measure the values you assumed.</strong> An oscilloscope is the reliable way to know how long <code>digitalWrite</code> takes and how fast your edges are.</li>
+</ol>
+<h3>Sources</h3>
+<ul>
+<li>Worldsemi WS2812B datasheet (the copy hosted by Adafruit)</li>
+<li>Texas Instruments SN74AHCT125 datasheet (SCLS264R)</li>
+<li>Texas Instruments DRV8825 datasheet (SLVSA73F)</li>
+<li>Allegro MicroSystems A4988 datasheet (Rev. 8)</li>
+<li>Espressif ESP32 series datasheet v5.3, ESP32-DevKitC V4 schematic</li>
+<li>Espressif ESP32 hardware design guidelines (schematic checklist, &quot;Chip Power-up and Reset Timing&quot;; checked in the source published on GitHub as espressif/esp-hardware-design-guidelines)</li>
+<li>Arduino UNO Rev3 schematic (CC BY-SA 4.0)</li>
+<li>Source code of Adafruit_NeoPixel, rpi_ws281x, AccelStepper and esptool (esp_pylib)</li>
+</ul>
+<h3>About the charts</h3>
+<p>The charts in this article are timing diagrams drawn from the limits above and the stated assumptions. The hatched bands show the spread, and the badge at the top right of each chart says whether the limits are met. Replace the assumed values (how long <code>digitalWrite</code> takes, the edge time on the wires, the gap between the USB writes, the resonator error) with values measured on your own circuit.</p>
+<p>All trademarks belong to their owners. This article is not official material from any of these companies.</p>
+</main>
+<footer><a href="./">← All tutorials</a><a href="gallery.html">Timing gallery →</a></footer></body></html>

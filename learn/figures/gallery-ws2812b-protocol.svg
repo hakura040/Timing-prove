@@ -1,0 +1,154 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1186" height="322" viewBox="0 0 1186 322" data-tcl-regions="[{&quot;x0&quot;:166,&quot;x1&quot;:926,&quot;startNs&quot;:0,&quot;endNs&quot;:2700},{&quot;x0&quot;:980,&quot;x1&quot;:1140,&quot;startNs&quot;:51900,&quot;endNs&quot;:52700}]" data-tcl-ruler-y="138" data-tcl-bottom-y="230" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif">
+  <metadata>
+    <tcl:source xmlns:tcl="urn:timing-prove:source" encoding="split-cdata"><![CDATA[chart "WS2812B data line: what the datasheet allows for a 0, a 1 and the reset" {
+  // Worldsemi WS2812B datasheet (copy hosted by Adafruit), VDD 5V:
+  // T0H 0.4us, T0L 0.85us, T1H 0.8us, T1L 0.45us, each +/-150ns; RES above 50us.
+  // The hatched band around each edge is the whole range the datasheet allows.
+  param t0h = [0.25us..0.4us..0.55us]
+  param t0l = [0.7us..0.85us..1.0us]
+  param t1h = [0.65us..0.8us..0.95us]
+  param t1l = [0.3us..0.45us..0.6us]
+
+  scale {
+    region bits : 0us..2.7us width 760px
+    break wait : "≥ 50us low" width 48px
+    region latch : 51.9us..52.7us width 150px
+  }
+  phase "bit 0" : 0.1us..1.35us color=#2563eb
+  phase "bit 1" : 1.35us..2.6us color=#0d9488
+  phase "reset (RES ≥ 50us): all LEDs show the new colour" : 2.6us..52.7us color=#d97706
+
+  signal DIN (digital, dir=in) {
+    0us : L
+    0.1us : H
+    after DIN.rising(1) + t0h : L
+    after DIN.rising(1) + 1.25us : H
+    after DIN.rising(2) + t1h : L
+    after DIN.falling(2) + 50us : H
+  }
+
+  measure m0h from DIN.rising(1) to DIN.falling(1) label "T0H 0.25..0.55us"
+  measure m1h from DIN.rising(2) to DIN.falling(2) label "T1H 0.65..0.95us"
+  measure mres from DIN.falling(2) to DIN.rising(3) label "RES ≥ 50us"
+  note at 0.1us on DIN offset=4,-14 : "short High = 0"
+  note at 1.35us on DIN offset=4,-14 : "long High = 1"
+}
+]]></tcl:source>
+  </metadata>
+  <defs>
+    <pattern id="tcl-hatch" width="6" height="6" patternTransform="rotate(45 0 0)" patternUnits="userSpaceOnUse"><rect width="6" height="6" fill="#cbd5e1" fill-opacity="0.35"/><line x1="0" y1="0" x2="0" y2="6" stroke="#64748b" stroke-width="1.2" stroke-opacity="0.65"/></pattern>
+    <marker id="tcl-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#4f46e5"/></marker>
+    <marker id="tcl-arrow-fail" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#dc2626"/></marker>
+    <marker id="tcl-causal-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#d97706"/></marker>
+  </defs>
+  <rect x="0" y="0" width="1186" height="322" fill="#ffffff"/>
+  <text x="16" y="30" font-size="15" font-weight="700" fill="#1e293b">WS2812B data line: what the datasheet allows for a 0, a 1 and the reset</text>
+  <rect x="194.1" y="50" width="351.9" height="20" rx="4" fill="#2563eb" fill-opacity="0.14" stroke="#2563eb" stroke-width="1"/>
+  <text x="370.1" y="64.0" text-anchor="middle" font-size="10.5" font-weight="700" fill="#2563eb">bit 0</text>
+  <rect x="546.0" y="50" width="351.9" height="20" rx="4" fill="#0d9488" fill-opacity="0.14" stroke="#0d9488" stroke-width="1"/>
+  <text x="721.9" y="64.0" text-anchor="middle" font-size="10.5" font-weight="700" fill="#0d9488">bit 1</text>
+  <rect x="897.9" y="50" width="242.1" height="20" rx="4" fill="#d97706" fill-opacity="0.14" stroke="#d97706" stroke-width="1"/>
+  <text x="1018.9" y="64.0" text-anchor="middle" font-size="9" font-weight="700" fill="#d97706">reset (RES ≥ 50us): all LEDs show the new colour</text>
+  <line x1="166.0" y1="138" x2="926.0" y2="138" stroke="#64748b" stroke-width="1"/>
+  <line x1="166.0" y1="138" x2="166.0" y2="230" stroke="#e2e8f0" stroke-width="1" stroke-dasharray="3,3"/>
+  <line x1="166.0" y1="133" x2="166.0" y2="138" stroke="#64748b" stroke-width="1"/>
+  <text x="166.0" y="129" text-anchor="start" font-size="10" fill="#64748b">0ns</text>
+  <line x1="306.7" y1="138" x2="306.7" y2="230" stroke="#e2e8f0" stroke-width="1" stroke-dasharray="3,3"/>
+  <line x1="306.7" y1="133" x2="306.7" y2="138" stroke="#64748b" stroke-width="1"/>
+  <text x="306.7" y="129" text-anchor="middle" font-size="10" fill="#64748b">500ns</text>
+  <line x1="447.5" y1="138" x2="447.5" y2="230" stroke="#e2e8f0" stroke-width="1" stroke-dasharray="3,3"/>
+  <line x1="447.5" y1="133" x2="447.5" y2="138" stroke="#64748b" stroke-width="1"/>
+  <text x="447.5" y="129" text-anchor="middle" font-size="10" fill="#64748b">1us</text>
+  <line x1="588.2" y1="138" x2="588.2" y2="230" stroke="#e2e8f0" stroke-width="1" stroke-dasharray="3,3"/>
+  <line x1="588.2" y1="133" x2="588.2" y2="138" stroke="#64748b" stroke-width="1"/>
+  <text x="588.2" y="129" text-anchor="middle" font-size="10" fill="#64748b">1.5us</text>
+  <line x1="729.0" y1="138" x2="729.0" y2="230" stroke="#e2e8f0" stroke-width="1" stroke-dasharray="3,3"/>
+  <line x1="729.0" y1="133" x2="729.0" y2="138" stroke="#64748b" stroke-width="1"/>
+  <text x="729.0" y="129" text-anchor="middle" font-size="10" fill="#64748b">2us</text>
+  <line x1="869.7" y1="138" x2="869.7" y2="230" stroke="#e2e8f0" stroke-width="1" stroke-dasharray="3,3"/>
+  <line x1="869.7" y1="133" x2="869.7" y2="138" stroke="#64748b" stroke-width="1"/>
+  <text x="869.7" y="129" text-anchor="middle" font-size="10" fill="#64748b">2.5us</text>
+  <line x1="926.0" y1="138" x2="926.0" y2="230" stroke="#e2e8f0" stroke-width="1" stroke-dasharray="3,3"/>
+  <line x1="926.0" y1="133" x2="926.0" y2="138" stroke="#64748b" stroke-width="1"/>
+  <text x="926.0" y="113" text-anchor="end" font-size="10" fill="#64748b">2.7us</text>
+  <line x1="980.0" y1="138" x2="1140.0" y2="138" stroke="#64748b" stroke-width="1"/>
+  <line x1="980.0" y1="138" x2="980.0" y2="230" stroke="#e2e8f0" stroke-width="1" stroke-dasharray="3,3"/>
+  <line x1="980.0" y1="133" x2="980.0" y2="138" stroke="#64748b" stroke-width="1"/>
+  <text x="980.0" y="129" text-anchor="start" font-size="10" fill="#64748b">51.9us</text>
+  <line x1="1000.0" y1="138" x2="1000.0" y2="230" stroke="#e2e8f0" stroke-width="1" stroke-dasharray="3,3"/>
+  <line x1="1000.0" y1="133" x2="1000.0" y2="138" stroke="#64748b" stroke-width="1"/>
+  <line x1="1100.0" y1="138" x2="1100.0" y2="230" stroke="#e2e8f0" stroke-width="1" stroke-dasharray="3,3"/>
+  <line x1="1100.0" y1="133" x2="1100.0" y2="138" stroke="#64748b" stroke-width="1"/>
+  <text x="1100.0" y="129" text-anchor="middle" font-size="10" fill="#64748b">52.5us</text>
+  <line x1="1140.0" y1="138" x2="1140.0" y2="230" stroke="#e2e8f0" stroke-width="1" stroke-dasharray="3,3"/>
+  <line x1="1140.0" y1="133" x2="1140.0" y2="138" stroke="#64748b" stroke-width="1"/>
+  <text x="1140.0" y="113" text-anchor="end" font-size="10" fill="#64748b">52.7us</text>
+  <rect x="8" y="152" width="1170" height="22" rx="4" fill="#f8fafc"/>
+  <text x="16" y="167" font-size="11" font-weight="700" fill="#64748b">DEFAULT</text>
+  <rect x="10" y="189.0" width="30" height="16" rx="4" fill="#0284c7" fill-opacity="0.14" stroke="#0284c7" stroke-width="0.9"/>
+  <text x="25" y="200.5" text-anchor="middle" font-size="8.5" font-weight="700" fill="#0284c7">IN</text>
+  <text x="148" y="201.0" text-anchor="end" font-size="12" font-weight="600" fill="#1e293b"><title>DIN</title>DIN</text>
+  <rect x="264.5" y="184" width="84.4" height="26" fill="url(#tcl-hatch)" stroke="#0f172a" stroke-width="0.6" stroke-opacity="0.5"/>
+  <rect x="729.0" y="184" width="84.4" height="26" fill="url(#tcl-hatch)" stroke="#0f172a" stroke-width="0.6" stroke-opacity="0.5"/>
+  <rect x="1000.0" y="184" width="60.0" height="26" fill="url(#tcl-hatch)" stroke="#0f172a" stroke-width="0.6" stroke-opacity="0.5"/>
+  <path d="M166.0,210.0 H194.1 L198.1,184.0 H306.7 L310.7,210.0 H546.0 L550.0,184.0 H771.2 L775.2,210.0 H1030.0 L1034.0,184.0 H1140.0" fill="none" stroke="#0f172a" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+<path data-time-break="2700" d="M926 138H949M957 138H980 M946 144l6 -12m2 12l6 -12" stroke="#64748b" fill="none" stroke-width="1.4"/>
+<rect x="949" y="203" width="8" height="14" fill="#ffffff"/>
+<g data-omission="wave" data-omit-track="DIN" transform="translate(953.00 203)" fill="none" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"><title>Time break</title>
+<path transform="translate(-3.5 0)" d="M0 0C10 4.8999999999999995 -10 9.1 0 14" stroke="#ffffff" stroke-width="4" stroke-opacity="1"/>
+<path transform="translate(-3.5 0)" d="M0 0C10 4.8999999999999995 -10 9.1 0 14" stroke="#1e293b" stroke-width="1.5"/>
+<path transform="translate(3.5 0)" d="M0 0C10 4.8999999999999995 -10 9.1 0 14" stroke="#ffffff" stroke-width="4" stroke-opacity="1"/>
+<path transform="translate(3.5 0)" d="M0 0C10 4.8999999999999995 -10 9.1 0 14" stroke="#1e293b" stroke-width="1.5"/>
+</g>
+  <rect x="903.5" y="76" width="99" height="18" rx="9" fill="#f1f5f9" stroke="#64748b" stroke-width="0.8"/>
+  <text x="953.0" y="88.5" text-anchor="middle" font-size="10" font-weight="600" fill="#64748b">// ≥ 50us low</text>
+<g>
+<path d="M194.14814814814815 185L251.64814814814815 159" stroke="#4f46e5" fill="none"/>
+  <circle cx="194.1" cy="185.0" r="2.5" fill="#4f46e5"/>
+  <rect x="204.1" y="151.0" width="95" height="15" rx="4" fill="#ffffff" fill-opacity="0.96" stroke="#4f46e5" stroke-width="0.8"/>
+  <text x="251.6" y="162.0" text-anchor="middle" font-size="9.5" font-weight="600" fill="#4f46e5">short High = 0</text></g>
+<g>
+<path d="M546 185L600.5 159" stroke="#4f46e5" fill="none"/>
+  <circle cx="546.0" cy="185.0" r="2.5" fill="#4f46e5"/>
+  <rect x="556.0" y="151.0" width="89" height="15" rx="4" fill="#ffffff" fill-opacity="0.96" stroke="#4f46e5" stroke-width="0.8"/>
+  <text x="600.5" y="162.0" text-anchor="middle" font-size="9.5" font-weight="600" fill="#4f46e5">long High = 1</text></g>
+  <g data-measure="m0h" data-lane="0">
+<g data-extension="dashed" data-x="196.14814814814815" data-anchor="197" data-y="250" stroke="#4f46e5" stroke-width="1.15" stroke-dasharray="3 3" stroke-opacity=".8">
+<line x1="196.14814814814815" y1="197" x2="196.14814814814815" y2="250"/>
+</g>
+<circle data-measure-point="" cx="196.14814814814815" cy="197" r="3.2" fill="#4f46e5" stroke="#ffffff" stroke-width="1"/>
+<g data-extension="dashed" data-x="308.74074074074076" data-anchor="197" data-y="250" stroke="#4f46e5" stroke-width="1.15" stroke-dasharray="3 3" stroke-opacity=".8">
+<line x1="308.74074074074076" y1="197" x2="308.74074074074076" y2="250"/>
+</g>
+<circle data-measure-point="" cx="308.74074074074076" cy="197" r="3.2" fill="#4f46e5" stroke="#ffffff" stroke-width="1"/>
+  <line x1="196.1" y1="250.0" x2="308.7" y2="250.0" stroke="#4f46e5" stroke-width="1.5" marker-start="url(#tcl-arrow)" marker-end="url(#tcl-arrow)"/>
+  <rect x="318.7" y="241.0" width="306" height="17" rx="4" fill="#ffffff" fill-opacity="0.96" stroke="#4f46e5" stroke-opacity="0.35" stroke-width="0.8"/>
+  <text x="471.7" y="253.5" text-anchor="middle" font-size="10.5" font-weight="600" fill="#4f46e5"><tspan>T0H 0.25..0.55us</tspan> · min/typ/max 250ns / 400ns / 550ns</text>
+  </g>
+  <g data-measure="m1h" data-lane="1">
+<g data-extension="dashed" data-x="548" data-anchor="197" data-y="278" stroke="#4f46e5" stroke-width="1.15" stroke-dasharray="3 3" stroke-opacity=".8">
+<line x1="548" y1="197" x2="548" y2="278"/>
+</g>
+<circle data-measure-point="" cx="548" cy="197" r="3.2" fill="#4f46e5" stroke="#ffffff" stroke-width="1"/>
+<g data-extension="dashed" data-x="773.1851851851852" data-anchor="197" data-y="278" stroke="#4f46e5" stroke-width="1.15" stroke-dasharray="3 3" stroke-opacity=".8">
+<line x1="773.1851851851852" y1="197" x2="773.1851851851852" y2="278"/>
+</g>
+<circle data-measure-point="" cx="773.1851851851852" cy="197" r="3.2" fill="#4f46e5" stroke="#ffffff" stroke-width="1"/>
+  <line x1="548.0" y1="278.0" x2="773.2" y2="278.0" stroke="#4f46e5" stroke-width="1.5" marker-start="url(#tcl-arrow)" marker-end="url(#tcl-arrow)"/>
+  <rect x="783.2" y="269.0" width="305" height="17" rx="4" fill="#ffffff" fill-opacity="0.96" stroke="#4f46e5" stroke-opacity="0.35" stroke-width="0.8"/>
+  <text x="935.7" y="281.5" text-anchor="middle" font-size="10.5" font-weight="600" fill="#4f46e5"><tspan>T1H 0.65..0.95us</tspan> · min/typ/max 650ns / 800ns / 950ns</text>
+  </g>
+  <g data-measure="mres" data-lane="0">
+<g data-extension="dashed" data-x="773.1851851851852" data-anchor="197" data-y="250" stroke="#4f46e5" stroke-width="1.15" stroke-dasharray="3 3" stroke-opacity=".8">
+<line x1="773.1851851851852" y1="197" x2="773.1851851851852" y2="250"/>
+</g>
+<circle data-measure-point="" cx="773.1851851851852" cy="197" r="3.2" fill="#4f46e5" stroke="#ffffff" stroke-width="1"/>
+<g data-extension="dashed" data-x="1032" data-anchor="197" data-y="250" stroke="#4f46e5" stroke-width="1.15" stroke-dasharray="3 3" stroke-opacity=".8">
+<line x1="1032" y1="197" x2="1032" y2="250"/>
+</g>
+<circle data-measure-point="" cx="1032" cy="197" r="3.2" fill="#4f46e5" stroke="#ffffff" stroke-width="1"/>
+  <line x1="773.2" y1="250.0" x2="1032.0" y2="250.0" stroke="#4f46e5" stroke-width="1.5" marker-start="url(#tcl-arrow)" marker-end="url(#tcl-arrow)"/>
+  <rect x="844.1" y="241.0" width="113" height="17" rx="4" fill="#ffffff" fill-opacity="0.96" stroke="#4f46e5" stroke-opacity="0.35" stroke-width="0.8"/>
+  <text x="900.6" y="253.5" text-anchor="middle" font-size="10.5" font-weight="600" fill="#4f46e5"><tspan>RES ≥ 50us</tspan> · 50us</text>
+  </g>
+</svg>
