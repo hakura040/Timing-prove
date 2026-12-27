@@ -42233,8 +42233,9 @@ function renderTimingSvg(solved, drc, options = {}) {
     const measured=min===max?formatTimeNs(min):'min/typ/max '+[min,typical,max].map(n=>formatTimeNs(n)).join(' / ');
     const name=m.label||((m.fromEvent.annotation||m.toEvent.annotation?'Δt · ':'')+m.id);
     const label=name.endsWith(' · '+measured)?name:name+' · '+measured;
-    // Include both arrowheads and a conservative label box in each occupied span.
-    const width=Math.ceil(Array.from(label).length*11.5+14);
+    // Include both arrowheads and the label box in each occupied span. #342 Size
+    // the box from the drawn text (10.5px bold) with a small margin on each side.
+    const width=Math.ceil(sansTextWidth(label,10.5,true)+16);
     const left=Math.min(x1,x2),right=Math.max(x1,x2);
     let center=(left+right)/2;
     if(right-left<width+22){
