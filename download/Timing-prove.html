@@ -46748,6 +46748,8 @@ function renderDigitalTrack(out, track, y0, y1, mapper, theme, mode,marks,intera
     }
   }
   let prevLevel = null;
+  // #354 The end of the last slope, so that a centered slope never starts before it.
+  const slope = {end:-Infinity};
 
   for (let i = 0; i < evs.length; i++) {
     const ev = evs[i];
@@ -46783,6 +46785,8 @@ function renderDigitalTrack(out, track, y0, y1, mapper, theme, mode,marks,intera
       if(view&&i===0&&sharp.has(0)&&t0>=mapper.layoutRegions[0].startNs)
         pathParts.push(`M${x0} ${lvl==='H'?yL:yH}V${y}`);
       else pathParts.push(`M${x0.toFixed(1)},${y.toFixed(1)}`);
+      // #354 A level that starts here, after X or a carry, is where the next slope may start at the earliest.
+      slope.end=x0;
     } else if(view&&lvl==='Z'&&prevLevel!=='Z'){
       pathParts.push(releaseCurve(x0,Math.min(20,x1-x0),yZ));
     } else if(view&&prevLevel==='Z'&&lvl!=='Z'){
@@ -46792,6 +46796,7 @@ function renderDigitalTrack(out, track, y0, y1, mapper, theme, mode,marks,intera
       const rcEnd = Math.min(x1, mapper.timeToX(t0 + ev.rcTauNs * 3.5));
       const ctrlX = x0 + (rcEnd - x0) * 0.25;
       pathParts.push(`Q${ctrlX.toFixed(1)},${yH.toFixed(1)} ${rcEnd.toFixed(1)},${yH.toFixed(1)}`);
+      slope.end=rcEnd;
       // #350 An RC rise is an edge too. Put the head on the curve, pointing along it.
       const key=indices.get(ev.originalEdge||ev),from=prevLevel==='L'?yL:prevLevel==='Z'?yZ:null;
       if(interactive&&key&&prevLevel==='L')choices.push([key,formatTimeNs(t0)]);
@@ -46803,15 +46808,21 @@ function renderDigitalTrack(out, track, y0, y1, mapper, theme, mode,marks,intera
       }
     } else {
       const hard=sharp.has(track.gridSegments?.[i]?.startCell);
-      const tx=hard?x0:Math.min(x1,x0+(view?9:mode==='grid'?2:slewPx));
+      // #354 A Formal slope is centered on its time, as its min..max band is.
+      const formal=mode!=='grid'&&!view&&!hard;
+      const sx=formal?Math.max(slope.end,x0-slewPx/2):x0;
+      const tx=hard?x0:Math.min(x1,formal?x0+slewPx/2:x0+(view?9:mode==='grid'?2:slewPx));
+      // End the level before at the start of the slope, not at its time.
+      if(formal&&sx<x0)pathParts.splice(/^H/.test(pathParts.at(-1))?-1:pathParts.length,1,'H'+sx.toFixed(1));
       if(view&&!hard)pathParts.push('H'+(x0+(tx-x0)/3));
       pathParts.push(`L${tx.toFixed(1)},${y.toFixed(1)}`);
+      slope.end=tx;
       const direction=prevLevel==='L'&&lvl==='H'?'rising':prevLevel==='H'&&lvl==='L'?'falling':null;
       const key=indices.get(ev.originalEdge||ev);
       if(interactive&&key&&direction)choices.push([key,formatTimeNs(t0)]);
       if(key&&direction&&(marks==='both'||marks===direction||selected.has(key))){
         // Align the head with the actual sloping segment. Do not mark carries, X or Z.
-        const start=view?x0+(tx-x0)/3:mode==='grid'?Math.max(mapper.timeToX(evs[i-1].at.typ),x0-2):x0;
+        const start=view?x0+(tx-x0)/3:mode==='grid'?Math.max(mapper.timeToX(evs[i-1].at.typ),x0-2):sx;
         const dy=(lvl==='H'?-1:1)*(yL-yH),dx=tx-start;
         const x=start+.68*dx,cy=yZ+.18*dy,angle=Math.atan2(dy,dx)*180/Math.PI;
         const size=Math.min(1,Math.max(.5,(x1-x0)/10));
