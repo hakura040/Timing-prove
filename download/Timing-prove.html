@@ -34350,9 +34350,16 @@ function run(name,args,{TCL,read,review},reviews,signal) {
       if(corner && !['pwl','sv'].includes(format)) fail('corner','Corner applies only to PWL and SV.');
       if(format==='review'){
         if('sdcTarget' in args || 'virtualClock' in args)fail('format','Clock options apply only to SDC.');
-        const options=args.reviewInput?JSON.parse(args.reviewInput):{};
+        // #363 A bad reviewInput is the caller's to fix, not an unavailable tool.
+        const options=(()=>{
+          try {return args.reviewInput?JSON.parse(args.reviewInput):{};}
+          catch {return fail('reviewInput','reviewInput must be a JSON object with history, bindings or files.');}
+        })();
         if(!options||typeof options!=='object'||Array.isArray(options)||Object.hasOwn(options,'source'))fail('reviewInput','Review uses the current chart.');
-        const result=TCL.circuitReview({designReview:{...options,source}});
+        const result=(()=>{
+          try {return TCL.circuitReview({designReview:{...options,source}});}
+          catch(error) {return fail('reviewInput','Invalid reviewInput: '+error.message+'. Expected history (up to 20 chart texts), bindings and files.');}
+        })();
         return {revision,format,content:JSON.stringify(result)};
       }
       if('reviewInput' in args)fail('reviewInput','Requires format review.');
@@ -76405,6 +76412,11 @@ for (const tool of TOOLS) {
     tool.inputSchema.properties.overwrite={type:'boolean',description:'Also require apply:true to replace existing files.'};
 }
 
+// #362 An AC table is a Markdown, HTML or CSV file. A given table names the one extension.
+function tableOf(a) {
+  const ext=path.extname(String(a.out)).slice(1).toLowerCase();
+  return a.table || (['md','html','csv'].includes(ext)?ext:'md');
+}
 function workspacePath(root,value,output,overwrite,importing=false) {
   if (!value || value==='-' || value.includes('\0')) throw Error('Expected a workspace file path.');
   const location=path.resolve(root,value);
@@ -76493,7 +76505,7 @@ function createMcpServer({ write, root=process.env.TCL_ROOT || process.cwd() }) 
     try {
       if(a.waveFile!==undefined) a.waveFile=workspacePath(root,a.waveFile,null,false);
       if (a.file!==undefined) a.file=workspacePath(root,a.file,tool.name==='tcl_fix' && a.apply?'tpp':null,a.overwrite,tool.name==='tcl_import');
-      if (a.out!==undefined) a.out=workspacePath(root,a.out,tool.name==='tcl_render'?'svg':a.format==='part'?'json':a.format || 'tpp',a.overwrite);
+      if (a.out!==undefined) a.out=workspacePath(root,a.out,tool.name==='tcl_render'?'svg':a.format==='part'?'json':a.format==='ac-spec'?tableOf(a):a.format || 'tpp',a.overwrite);
     } catch (err) { return {error:'MCP_PATH_REFUSED',detail:err.message}; }
     return { ok: true, args: a, allowWrite: Boolean(a.apply === true && (a.out || (tool.name === 'tcl_fix' && a.file))) };
   }
@@ -76526,7 +76538,9 @@ function createMcpServer({ write, root=process.env.TCL_ROOT || process.cwd() }) 
       try {
         const result=n==='tcl_preview_part'?TCL.previewPart(a.source,a.request):
           n==='tcl_preview_properties'?TCL.previewProperties(a.source,a.line,a.patch):TCL.editWaveform(a.source,a.request);
-        return buildEnvelope(n,result.ok!==false,result.ok===false?'ERROR':'OK',null,[],{result},null);
+        // #364 A refusal returned as {ok:false,message} must reach the reply text too.
+        if(result.ok===false) return buildEnvelope(n,false,'ERROR','INVALID_INPUT',[],{result,message:result.message},null);
+        return buildEnvelope(n,true,'OK',null,[],{result},null);
       } catch (err) { return buildEnvelope(n,false,'ERROR','INVALID_INPUT',[],{message:err.message},null); }
     }
     if (n === 'tcl_import') {
@@ -76627,7 +76641,9 @@ function createMcpServer({ write, root=process.env.TCL_ROOT || process.cwd() }) 
       if (typeof a.source === 'string') argv.push('--source', a.source);
       if (a.corner) argv.push('--corner', a.corner);
       if(a.spiceWrapper) argv.push('--spice-wrapper');
-      if(a.table) argv.push('--table',a.table);
+      // #362 The server writes the file, so the table follows its name when none is given.
+      const table=a.format==='ac-spec' && a.out?tableOf(a):a.table;
+      if(table) argv.push('--table',table);
       if(a.unit) argv.push('--unit',a.unit);
       if(a.worstOnly) argv.push('--worst-only');
       for(const key of ['tr','vhigh','vhighMap','edgeAlign','region']) if(a[key]!==undefined) argv.push(key==='vhighMap'?'--vhigh-map':key==='edgeAlign'?'--edge-align':'--'+key,a[key]);
