@@ -71711,8 +71711,9 @@ function runCliCommand(argv) {
   if (cmd === 'explain') {
     const code = args[0] || '';
     const r = TCL.explain(code);
+    // #369 An unknown code is invalid input (exit 2), as for an unknown template.
     const env = buildEnvelope('explain', r.ok, r.ok ? 'OK' : 'UNKNOWN_CODE', r.ok ? null : 'UNKNOWN_CODE', [], r, null);
-    return { exitCode: r.ok ? 0 : 1, envelope: env, rawText: wantSummary ? formatSummary(env) : null };
+    return { exitCode: r.ok ? 0 : 2, envelope: env, rawText: wantSummary ? formatSummary(env) : null };
   }
 
   if (cmd === 'templates') {
@@ -71787,6 +71788,12 @@ function runCliCommand(argv) {
     switches.add('--repeat-axis');
   }
   if(cmd==='fix') values.delete('-o');
+  // #370 Only what-if uses --set. Elsewhere it must be refused, not silently ignored.
+  if(cmd!=='what-if') values.delete('--set');
+  // #371 The same holds for the other shared options: keep each only where it is read.
+  if(!['export','import'].includes(cmd)) for(const key of ['--corner','--format']) values.delete(key);
+  if(cmd!=='range') for(const key of ['--param','--min','--max','--step']) values.delete(key);
+  if(cmd!=='render') values.delete('--theme');
   if(cmd==='import'){
     switches.add('--digital');
     for(const key of ['--pins','--component','--model','--signals','--step-index','--vth','--vil','--vih']) values.add(key);
@@ -72044,7 +72051,10 @@ function runCliCommand(argv) {
     for (const kv of sets) {
       const eq=kv.indexOf('=');
       if (eq<=0 || !kv.slice(eq+1).trim()) return invalid('Expected --set name=value');
-      overrides[kv.slice(0,eq).trim()]=kv.slice(eq+1).trim();
+      const name=kv.slice(0,eq).trim();
+      // #372 A second value for the same param would silently replace the first.
+      if (Object.hasOwn(overrides,name)) return invalid('Duplicate --set '+name);
+      overrides[name]=kv.slice(eq+1).trim();
     }
     const res = TCL.whatIf(inputText, overrides,{baseOnly});
     const env = buildEnvelope('what-if', res.ok, res.status || (res.diagnostics.length ? 'ERROR' : checkStatus(res.drc?.results)), res.diagnostics[0]?.code || (res.ok ? null : 'DRC_VIOLATION'), res.diagnostics, {
@@ -73177,8 +73187,13 @@ function createMcpServer({ write, root=process.env.TCL_ROOT || process.cwd() }) 
         return {ref:value.displayName || value.preferredRef,track:value.trackId,line:value.line,minNs:value.min,maxNs:value.max};
       return value;
     }));
+    // #366 A refusal that explains itself only in summary (range, range-map) must still say why.
+    // #368 explain gives its reason and advice in meaning and fix.
+    const text=v=>typeof v==='string' && v ? v : null;
+    const why=envelope.ok ? null : text(envelope.summary) ||
+      [text(envelope.meaning),text(envelope.fix)].filter(Boolean).join(' ') || null;
     const summary=[envelope.command,envelope.status,envelope.reasonCode,envelope.primaryDiagnostic?.meaning ||
-      envelope.detail || envelope.message || envelope.nextStep,envelope.displayHint].filter(Boolean).join(' · ').slice(0,500);
+      envelope.detail || envelope.message || why || envelope.nextStep,envelope.displayHint].filter(Boolean).join(' · ').slice(0,500);
     send({
       jsonrpc: '2.0',
       id,
