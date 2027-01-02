@@ -13205,7 +13205,9 @@ function certifyB64(M, parts, end) {
     let E; try { E = encoder(M, { math: true, bigStep: false, accel: false, rint: { B: pow2(p), eps: pow2(p - 52) } }); } catch (e) { if (e instanceof Unsupported) return { status: 'NOT_SUPPORTED', why: e.detail, ms: Date.now() - t0 }; throw e; }
     // the first bound has most of the time: a larger bound is tried only when the range failed (FAILS), not after the time (UNKNOWN)
     let r; try { r = ic3prove(E, M, { deadline: Date.now() + (i === ps.length - 1 ? left : Math.floor(left * 0.7)), candidates: parts }); } catch (e) { if (e instanceof Unsupported) return { status: 'NOT_SUPPORTED', why: e.detail, tried, ms: Date.now() - t0 }; r = { result: 'UNKNOWN', why: String(e.message || e) }; }
-    const ok = r.result === 'PROVED' && r.cert && r.cert.init && r.cert.step && r.cert.safe; tried.push({ bound: '2^' + p, result: ok ? 'PROVED' : r.result, ms: r.ms });
+    const certificate = require('./verdict.cjs').certificateStatus(r);
+    const ok = r.result === 'PROVED' && certificate.verified;
+    tried.push({ bound: '2^' + p, result: r.result === 'PROVED' && !ok ? 'CERT_FAILED' : r.result, certificate, ms: r.ms });
     if (ok) return { status: 'CERTIFIED_BINARY64', bound: '2^' + p, error: '2^' + (p - 52), tried, ms: Date.now() - t0, invariant: r.invariant,
       meaning: 'proved again with every real +, -, *, / of the model as V53 computes it in binary64 (round to nearest even): the exact result of its operands plus an error within 2^' + (p - 52) + ', with every such result within +-2^' + p + ' proved as part of the invariant (math OP-146); so this PROVED is of the model in V53' };
     if (r.result !== 'FAILS') break; }
@@ -13593,7 +13595,10 @@ function encoder(M, { math = true, monitor = null, fp = false, safeIn = false, a
     if (k === 'Literal') { if (n.literalType === 'bool') return [n.value === true || n.value === 'true' ? 'true' : 'false', 'false']; if (n.literalType === 'real') { usesToReal = true; return [fp ? fpLit(n.value) : rint ? b64(n.value) : real(n.value), 'false']; }
       if (n.literalType === 'duration') return [typeof n.value === 'string' && !/^\d+$/.test(n.value) ? dur(n.value) : String(n.value), 'false']; if (n.literalType === 'int') return [int(n.value), 'false']; if (n.literalType === 'string') return [String(strId(n.value)), 'false']; throw new Unsupported('a literal ' + n.literalType); }
     if (k === 'NameExpression') { if (n.parts.length !== 1) throw new Unsupported('a name ' + n.parts.join('.')); const x = n.parts[0];
-      if (Object.hasOwn(P, x)) return [P[x], 'false']; if (Object.hasOwn(env, x)) return [env[x], 'false']; if (consts[x]) return [lit(consts[x].type, consts[x].initial.value), 'false']; throw new Unsupported('a name ' + x); }
+      if (Object.hasOwn(P, x)) return [P[x], 'false'];
+      // Model constants must win over the encoder's private configuration keys.
+      if (Object.hasOwn(consts, x)) return [lit(consts[x].type, consts[x].initial.value), 'false'];
+      if (Object.hasOwn(env, x)) return [env[x], 'false']; throw new Unsupported('a name ' + x); }
     if (k === 'QualifiedNameExpression') { const p = n.parts; if (p.length === 2 && enums[p[0]]) { const i = enums[p[0]].indexOf(p[1]); if (i >= 0) return [String(i), 'false']; } throw new Unsupported('a name ' + p.join('.')); }
     if (k === 'UnaryExpression') { const [a, e] = expr(n.operand, env, P); if (n.operator === 'NOT') return [not(a), e]; if (n.operator === '+') return [a, e]; if (n.operator === '-') return [fp && typeOf(n.operand, P) === 'real' ? '(fp.neg ' + a + ')' : '(- ' + a + ')', e]; throw new Unsupported('the operator ' + n.operator); }
     if (k === 'ConditionalExpression') {
@@ -13922,7 +13927,7 @@ module.exports = function usesReals(model) {
 
 // Report recorded checks only. Missing evidence cannot establish success.
 function certificateStatus(result) {
-  const cert = result.certificate ?? result.ic3ia?.cert;
+  const cert = result?.certificate ?? result?.ic3ia?.cert ?? result?.cert;
   const checks = ['init', 'step', 'safe'];
   const summarize = record => {
     if (checks.some(key => record?.[key] === false)) return 'FAILED';
@@ -20503,8 +20508,8 @@ function proof(source,factory){
   try{
     const r=core.prove(modelOf(source),factory,{timeoutMs:1200,depth:20,quickConcrete:'auto'});
     const certificate=core.certificateStatus(r),overflow=r.overflow?.result;
-    return {scope:'DPP_INVARIANTS_ONLY',status:r.result==='PROVED'&&overflow==='NONE'&&certificate.verified?'PROVED':'UNKNOWN',
-      result:r.result,overflow,certificate};
+    return {scope:'DPP_INVARIANTS_ONLY',status:r.result==='PROVED'&&overflow==='NONE'&&certificate.verified?'PROVED':r.result==='FAILS'?'FAILS':'UNKNOWN',
+      result:r.result,overflow,certificate,code:r.code,reason:r.why,replay:r.replay};
   }catch(e){return {status:'UNKNOWN',reason:e.message};}
 }
 function buildStage(){
@@ -20593,7 +20598,8 @@ function simulate(spec){
       }
     }
     return {status:'SAMPLED',timeUnit:'ns',engineUsPerNs:1,trace,proofs,final:[...sessions].map(([id,v])=>({id,...v.snapshot()}))};
-  }catch(e){return {status:'UNKNOWN',reason:e.message,trace,proofs};}
+  }catch(e){return {status:'UNKNOWN',reason:e.message,reasonCode:e.message,
+    outcome:['EVENT_UNHANDLED','EVENT_GUARD_REJECTED'].includes(e.message)?'REJECTED':'INCOMPLETE',trace,proofs};}
 }
 module.exports={simulate,buildStage};
 
@@ -41362,8 +41368,11 @@ function query(base,violation) {
   const certVerified=machine.state==='Proven' && machine.v.approved===true;
   if(certVerified) return {status:'unsat',certVerified,solver};
   if(machine.state==='Violation') return {status:'sat',certVerified,solver};
-  if(machine.state==='Invalid') return {status:'invalid',certVerified,error:'Contradictory query premises.'};
-  return {status:'unknown',certVerified,error:diagnostics.some(d=>d.timeout)?'SMT timeout': 'Premises, violation query or proof certificate inconclusive.'};
+  if(machine.state==='Invalid') return {status:'invalid',certVerified,stage:'premises',reasonCode:'CONTRADICTORY_PREMISES',error:'Contradictory query premises.'};
+  const stage=diagnostics.length===1?'premises':diagnostics[1].answer==='unsat'?'certificate':'violation';
+  const timeout=diagnostics.some(d=>d.timeout);
+  return {status:'unknown',certVerified,stage,reasonCode:timeout?'SMT_TIMEOUT':stage==='certificate'?'CERTIFICATE_REJECTED':stage==='premises'?'PREMISES_UNKNOWN':'VIOLATION_UNKNOWN',
+    error:timeout?'SMT timeout':stage==='certificate'?'Proof certificate rejected or unavailable.':stage==='premises'?'Premise satisfiability inconclusive.':'Violation query inconclusive.'};
 }
 
 module.exports={modelProblem,query};
@@ -74673,7 +74682,7 @@ function runSuggestion(source,args,force=false) {
 function checkSource(inputText, wantCompact, wantSummary, pvt=false) {
   const res = TCL.check(inputText,{pvt,baseOnly:!pvt});
   const status = res.status || (!res.parseOk ? 'SYNTAX_ERROR' : !res.solveOk ? 'SOLVER_ERROR' : checkStatus(res.drc?.results,res.drc?.requestedChecks));
-  const reasonCode = res.diagnostics.length > 0 ? res.diagnostics[0].code : status === 'UNKNOWN' ? 'INCONCLUSIVE' : status === 'DRC_FAIL' ? 'DRC_VIOLATION' : null;
+  const reasonCode = status === 'NO_CHECKS' ? 'NO_CHECKS' : res.diagnostics.length > 0 ? res.diagnostics[0].code : status === 'UNKNOWN' ? 'INCONCLUSIVE' : status === 'DRC_FAIL' ? 'DRC_VIOLATION' : null;
   const nextStep =
     res.scenarios ? 'Inspect scenarios and coverageGaps. Run review for waveforms by scenario.' :
     res.scope==='ALL_CONDITIONS' ? 'Inspect conditions and conditionChecks. The drc field describes the base chart.' :
@@ -74687,7 +74696,7 @@ function checkSource(inputText, wantCompact, wantSummary, pvt=false) {
           : status === 'UNKNOWN' ? 'Resolve inconclusive checks.'
           : res.drc?.scope==='BASE_ONLY' ? 'Base chart only. Run corners for PVT results.'
           : 'All checks passed. Run `render` or `export --format pwl|sdc|sv`.';
-  const env = buildEnvelope('check', res.ok, status, reasonCode, res.diagnostics, {
+  const env = buildEnvelope('check', res.ok && status !== 'NO_CHECKS', status, reasonCode, res.diagnostics, {
     ...(res.scenarios?{scenarios:res.scenarios}:{}),
     ...(res.scope?{scope:res.scope,requestedConditions:res.requestedConditions,conditions:res.conditions,conditionChecks:res.conditionChecks,
       summary:res.summary,excludedConditions:res.excludedConditions,coverageGaps:res.coverageGaps}:{}),
@@ -74697,7 +74706,7 @@ function checkSource(inputText, wantCompact, wantSummary, pvt=false) {
     drc: res.drc,
   }, nextStep);
   const finalEnv = wantCompact ? compactEnvelope(env) : env;
-  return { exitCode: res.ok ? 0 : 1, envelope: finalEnv, rawText: wantSummary ? formatSummary(finalEnv) : null };
+  return { exitCode: status === 'NO_CHECKS' ? 2 : res.ok ? 0 : 1, envelope: finalEnv, rawText: wantSummary ? formatSummary(finalEnv) : null };
 }
 
 function waveEnvelope(source,text,options){
@@ -76041,8 +76050,12 @@ const { Worker } = require('node:worker_threads');
 const {checkStatus,validMatrix}=require('../io/verification-summary.cjs');
 
 function validReply(exitCode,result,baseOnly) {
-  if (![0,1].includes(exitCode) || result?.schema!=='tcl-cli/1' ||
+  if (![0,1,2].includes(exitCode) || result?.schema!=='tcl-cli/1' ||
       result.command!=='check' || result.ok!==(exitCode===0)) return false;
+  if (exitCode===2) return result.status==='NO_CHECKS' && result.reasonCode==='NO_CHECKS' &&
+    result.parseOk===true && result.solveOk===true && Array.isArray(result.drc?.results) &&
+    result.drc.results.length===0 && checkStatus(result.drc.results,result.drc.requestedChecks)==='NO_CHECKS' &&
+    result.drc.violations===0 && result.drc.ok===true;
   if (result.parseOk && result.solveOk===false && result.reasonCode==='SOLVER_UVLO_UNKNOWN')
     return !result.ok && !result.drc && result.status==='UNKNOWN' && result.primaryDiagnostic?.code===result.reasonCode;
   if (!result.parseOk || !result.solveOk)
