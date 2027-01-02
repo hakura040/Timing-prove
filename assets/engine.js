@@ -42732,7 +42732,8 @@ function renderTimingSvg(solved, drc, options = {}) {
 
         if(gap){
           const events=track.resolvedEvents||[];
-          const empty=track.kind!=='signal'&&track.kind!=='rail'&&!events.some(e=>e.typ<=time);
+          // #378 A clock with any edge is drawn at its idle level from the start, so its row is not blank.
+          const empty=track.kind!=='signal'&&track.kind!=='rail'&&!(track.kind==='clock'&&events.length)&&!events.some(e=>e.typ<=time);
           const changing=events.some(e=>e.typ>time&&e.typ<gap.end)||
             track.resolvedSegments?.some(s=>s.startEvent.typ<gap.end&&(s.endEvent||s.startEvent).typ>time);
           if(empty||changing){
@@ -43381,6 +43382,10 @@ function visibleEvents(track,mapper) {
   const first=mapper.layoutRegions[0].startNs;
   const visible=[];
   if (track.kind==='signal' && events[0]?.typ>0) visible.push({typ:first,level:'L'});
+  // #378 A gated or phased clock idles at the level before its first edge. Drawing only:
+  // the clock's events, edge numbers and exports are unchanged.
+  if (track.kind==='clock' && events[0]?.typ>first && ['H','L'].includes(events[0].level))
+    visible.push({typ:first,level:events[0].level==='H'?'L':'H'});
   for (const event of events) {
     const region=mapper.layoutRegions.find(r=>event.typ<=r.endNs);
     if (!region) continue;

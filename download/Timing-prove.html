@@ -634,6 +634,7 @@ chart "Timing" {
 - `scale` の `region ID : 開始..終了 width 360px` は時間順で重複不可。間を省く場合は `break wait : "100ms" width 36px` を挟む。`phase` は名前付きの帯、`highlight` は強調範囲。`PARSE_SCALE_ORDER` と `SOLVER_EVENT_OUTSIDE_SCALE` を参照。
 - `clock` は period、freq、source と divide の組のいずれかが必須。分周元は先に宣言する。duty の単位は %。省略時も百分率として解釈し、CLOCK_DUTY_PERCENT を警告する。既定の duty は50%、phase と jitter は0nsが既定。ブロック内の `enable from 1ns to 40ns` で有効区間を指定できる。位相の原点は0で、複数区間でも非表示の周期を含めて最初の有効エッジから数える。旧版で最終 region だけ動作させていた場合や長い休止期間がある場合は enable で開始と終了を明示する。省略した場合は自動表示の右端まで生成する。クロック依存の後続遅延まで見たい場合は明示的に範囲を指定する。上限は10万周期。`PARSE_TRACK_OPTION`、`PARSE_DIVIDER` を参照。
 - `signal` は既定 digital。値は H、L、1、0、X、Z。open_drain と pullup はスタイルと電圧の指定。RC は立ち上がり描画用で正の tau が必要。電気回路の解析は行わない。`dir=in/out/io` はいずれか1個。`bus` はデータ、Z、X、?、TA（切替期間）。値の後ろに color を置く。
+- `bus 名前[上位:下位]` は幅を名前に書く。`[0:0]` のような 1 ビットのバスは、図の行に名前だけを表示する（例：SPI の MOSI で、ビットごとに D7、D6… と書く）。幅を書かない `bus 名前` は SV の書き出しで `[7:0]` として扱い、その行に警告のコメントを付ける。
 - `signal Y = A AND B` の演算は AND、OR、XOR、NAND、NOR、単項 NOT。二値で順序が保証された信号を使う。`SOLVER_DERIVED_AMBIGUOUS` は入力区間を確認する。
 - `note at 時刻または参照 on トラック : "本文"`、`measure ID from 参照 to 参照`、`arrow from 参照 to 参照`。measure と arrow は末尾に label を指定でき、arrow の color は label の後ろ。測定IDと検査名はそれぞれ一意にする。
 
@@ -46011,7 +46012,8 @@ function renderTimingSvg(solved, drc, options = {}) {
 
         if(gap){
           const events=track.resolvedEvents||[];
-          const empty=track.kind!=='signal'&&track.kind!=='rail'&&!events.some(e=>e.typ<=time);
+          // #378 A clock with any edge is drawn at its idle level from the start, so its row is not blank.
+          const empty=track.kind!=='signal'&&track.kind!=='rail'&&!(track.kind==='clock'&&events.length)&&!events.some(e=>e.typ<=time);
           const changing=events.some(e=>e.typ>time&&e.typ<gap.end)||
             track.resolvedSegments?.some(s=>s.startEvent.typ<gap.end&&(s.endEvent||s.startEvent).typ>time);
           if(empty||changing){
@@ -46660,6 +46662,10 @@ function visibleEvents(track,mapper) {
   const first=mapper.layoutRegions[0].startNs;
   const visible=[];
   if (track.kind==='signal' && events[0]?.typ>0) visible.push({typ:first,level:'L'});
+  // #378 A gated or phased clock idles at the level before its first edge. Drawing only:
+  // the clock's events, edge numbers and exports are unchanged.
+  if (track.kind==='clock' && events[0]?.typ>first && ['H','L'].includes(events[0].level))
+    visible.push({typ:first,level:events[0].level==='H'?'L':'H'});
   for (const event of events) {
     const region=mapper.layoutRegions.find(r=>event.typ<=r.endNs);
     if (!region) continue;
